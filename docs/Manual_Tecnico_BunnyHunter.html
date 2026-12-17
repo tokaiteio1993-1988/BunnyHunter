@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BunnyHunter: manual técnico</title>
+<style>
+  :root { --bg:#0b1220; --panel:#131c2e; --line:#2b3a55; --text:#e8eef7; --muted:#a3b3ca; --accent:#4DF0D0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 "Segoe UI",system-ui,sans-serif; }
+  main { max-width:980px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:2.2rem; line-height:1.15; margin:0 0 8px; }
+  h2 { margin:48px 0 12px; padding-top:16px; border-top:1px solid var(--line); color:var(--accent); font-size:1.45rem; }
+  h3 { margin:28px 0 8px; font-size:1.08rem; }
+  p, li { max-width:74ch; }
+  .lead { color:var(--muted); font-size:1.08rem; }
+  nav { margin:24px 0; padding:14px 18px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  nav ol { margin:0; padding-left:20px; columns:2 260px; }
+  a { color:var(--accent); }
+  a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  code { font:0.9em Consolas,monospace; background:#1b2740; padding:2px 5px; border-radius:4px; overflow-wrap:anywhere; }
+  pre { background:#1b2740; border:1px solid var(--line); border-radius:8px; padding:14px; overflow-x:auto; }
+  pre code { background:none; padding:0; }
+  .scroll { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:.93rem; margin:12px 0; }
+  th, td { border:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+  th { background:#1b2740; }
+  .note { background:var(--panel); border:1px solid var(--line); border-left:4px solid #fbbf24; border-radius:4px; padding:12px 16px; margin:16px 0; }
+  .note p { margin:0; }
+  @media print { body { background:#fff; color:#000; } code, pre, th, nav, .note { background:#f3f3f3; color:#000; } h2, a { color:#000; } }
+</style>
+</head>
+<body>
+<main>
+<h1>BunnyHunter: manual técnico</h1>
+<p class="lead">Cómo funciona por dentro, qué parámetros admite y hasta dónde llega. Vale para PowerShell 5.1 y 7 en Windows.</p>
+
+<nav aria-label="Contenido"><ol>
+  <li><a href="#principios">Principios</a></li>
+  <li><a href="#parametros">Parámetros</a></li>
+  <li><a href="#perfiles">Perfiles de caso</a></li>
+  <li><a href="#motor">Motor de desofuscación</a></li>
+  <li><a href="#comportamientos">Comportamientos y señales</a></li>
+  <li><a href="#fuentes">Fuentes que se desofuscan</a></li>
+  <li><a href="#preservacion">Preservación</a></li>
+  <li><a href="#privacidad">Privacidad del informe</a></li>
+  <li><a href="#observaciones">Observaciones y anexos</a></li>
+  <li><a href="#errores">Códigos de error</a></li>
+  <li><a href="#tests">Tests e integridad</a></li>
+  <li><a href="#limites">Límites</a></li>
+</ol></nav>
+
+<h2 id="principios">Principios</h2>
+<ul>
+  <li><strong>Nada se ejecuta.</strong> Los archivos analizados se leen como datos. El motor interpreta scripts, pero nunca los lanza.</li>
+  <li><strong>Solo lectura por defecto.</strong> Contención y remediación exigen <code>-AllowResponseActions</code> y doble confirmación.</li>
+  <li><strong>Lo que no se puede abrir se dice.</strong> Un script sin resolver del todo figura como «NO VERIFICADO», suma como indicio y nunca se presenta como limpio.</li>
+  <li><strong>Todo queda en la auditoría.</strong> Cada operación se anota en <code>audit/</code>.</li>
+</ul>
+
+<h2 id="parametros">Parámetros</h2>
+<div class="scroll"><table>
+<tr><th>Parámetro</th><th>Uso</th></tr>
+<tr><td><code>-CaseProfile</code></td><td>Perfil de caso. Por defecto, <code>Default</code>. También se cambia en el menú con <code>PERFIL</code>.</td></tr>
+<tr><td><code>-MaxPreservationSizeMB</code></td><td>Tamaño máximo de copia íntegra por archivo. Si no se indica, vale lo configurado (50 MB).</td></tr>
+<tr><td><code>-NoPreservation</code></td><td><code>AUTO</code> no copia evidencias ni crea el ZIP. La opción 7 sigue disponible a mano.</td></tr>
+<tr><td><code>-Update</code>, <code>/update</code></td><td>Descarga y aplica la última versión oficial desde <code>https://github.com/tokaiteio1993-1988/BunnyHunter</code> validando los SHA-256 de <code>docs\file_manifest.sha256</code> y conservando <code>output\</code>.</td></tr>
+<tr><td><code>-CheckUpdateOnly</code>, <code>-ForceUpdate</code></td><td>Comprueba actualizaciones sin modificar archivos o fuerza la reescritura de los ficheros del programa.</td></tr>
+<tr><td><code>-ExternalIocFilePath</code></td><td>Indicadores propios en un <code>.psd1</code>.</td></tr>
+<tr><td><code>-AllowResponseActions</code></td><td>Habilita las opciones 11 y 12.</td></tr>
+<tr><td><code>-VaultPassword</code></td><td>Contraseña de la copia cifrada, como <code>SecureString</code>.</td></tr>
+<tr><td><code>-ExpectedScriptSha256</code>, <code>-ReferenceHashFilePath</code></td><td>Comprobación de integridad con hashes externos.</td></tr>
+<tr><td><code>-NoInteractiveMenu</code></td><td>Carga las funciones sin abrir el menú.</td></tr>
+<tr><td><code>-UseSyntheticData</code>, <code>-SyntheticDataPath</code></td><td>Escenario simulado. Si falta el archivo, la herramienta se detiene: no lee el equipo real.</td></tr>
+</table></div>
+<p>En <code>config\BunnyHunter.Config.psd1</code> están además <code>RedactSensitiveData</code> (activado) y <code>MaxPreservationSizeMB</code>.</p>
+
+<h2 id="perfiles">Perfiles de caso</h2>
+<p><code>config\CaseProfiles.psd1</code> separa lo propio de un incidente del resto de la herramienta. <code>Default</code> no aporta nada: todo el informe sale de lo observado.</p>
+<p>Para crear uno, añada una entrada con <code>ReportedSymptoms</code>, <code>TargetPortsTCP</code> e <code>Hypotheses</code>. Los indicios del usuario aparecen en su propio apartado, marcados como «NO VERIFICADO».</p>
+
+<h2 id="motor">Motor de desofuscación</h2>
+<p>Está en <code>src\core\Deobfuscation.ps1</code>. Resuelve cada capa, busca dentro otras cargas y repite, con un máximo de 5 niveles.</p>
+<div class="scroll"><table>
+<tr><th>Lenguaje</th><th>Qué resuelve</th></tr>
+<tr><td>CMD y BAT</td><td>Variables basura no definidas, <code>^</code>, comillas intercaladas, <code>%VAR:~n,m%</code> con índices negativos, <code>%VAR:a=b%</code>, <code>!VAR!</code>, <code>call set</code>, <code>set /a</code>, bucles <code>for</code>, saltos <code>goto</code> y <code>call</code>, ramas <code>if</code> falsas y <code>cmd /v /c</code>.</td></tr>
+<tr><td>PowerShell</td><td>Concatenación, <code>[char]</code>, cadenas invertidas, <code>-f</code>, comillas invertidas, <code>-replace</code>, <code>-split</code>, <code>-join</code>, métodos con nombre troceado, <code>$PSHOME</code> y similares, XOR en tubería o en bucle.</td></tr>
+<tr><td>VBScript y JScript</td><td><code>Chr</code>, <code>StrReverse</code>, <code>Replace</code>, <code>Mid</code>, <code>fromCharCode</code>, <code>\x</code> y <code>\u</code>, <code>unescape</code>, <code>atob</code>, <code>split/reverse/join</code>, y <code>.vbe</code>/<code>.jse</code>.</td></tr>
+<tr><td>HTA y WSF</td><td>Cada bloque <code>&lt;script&gt;</code>, con su lenguaje.</td></tr>
+<tr><td>Datos</td><td>Base64 (normal, invertido, troceado o anidado), hexadecimal, listas de números, GZip, Deflate, XOR de un byte, AES con la clave en el propio script, falsos certificados y firmas falsas.</td></tr>
+</table></div>
+
+<h3>Qué devuelve</h3>
+<div class="scroll"><table>
+<tr><th>Campo</th><th>Significado</th></tr>
+<tr><td><code>ObfuscationScore</code></td><td>Cuánto se esconde el código (0-100). <code>IsObfuscated</code> es cierto desde 15.</td></tr>
+<tr><td><code>BehaviorScore</code></td><td>Lo que hace el código ya resuelto. Va aparte para no llamar «ofuscado» a un script normal que usa <code>timeout</code>.</td></tr>
+<tr><td><code>UnresolvedIndicators</code></td><td>Partes que no se han podido abrir, con su motivo.</td></tr>
+<tr><td><code>ResolutionStatus</code></td><td>Resuelto, sin ofuscación detectada o «NO VERIFICADO».</td></tr>
+<tr><td><code>RemoteAccessTokens</code>, <code>ExtractedUrls</code>, <code>ExtractedPaths</code></td><td>Indicadores recuperados.</td></tr>
+<tr><td><code>EmbeddedExecutables</code></td><td>SHA-256 y tamaño de los ejecutables ocultos en el script. Nunca se escriben en disco.</td></tr>
+</table></div>
+<p>Hay además una regla que no depende del truco usado: si al resolver aparece una orden sensible que no se leía en el original, es que estaba oculta, y suma 35 puntos.</p>
+
+<h3>Límites de seguridad del propio motor</h3>
+<p>25 segundos por script, 6 MB de texto, 16 MB por carga descomprimida y 2 segundos por expresión regular ajena. Al superar uno, el resultado pasa a «NO VERIFICADO». De los scripts mayores se leen el principio y el final.</p>
+
+<h2 id="comportamientos">Comportamientos y señales</h2>
+<p>Las firmas están en <code>config\BehaviorSignatures.psd1</code> y los patrones del motor de desofuscación en <code>config\DeobfuscationPatterns.psd1</code>, en texto claro, para poder revisarlos y ampliarlos. Están fuera del código porque un antivirus puede confundir un script que los contiene con el malware que describen.</p>
+<div class="scroll"><table>
+<tr><th>Señal</th><th>Se activa con</th><th>Categorías principales</th></tr>
+<tr><td><code>SIG_REMOTE_ACCESS_TOKEN</code></td><td>Token de conexión, o herramienta remota lanzada a escondidas</td><td>Backdoor, RAT</td></tr>
+<tr><td><code>SIG_SELF_DELETE</code></td><td>El script se borra a sí mismo</td><td>Dropper, Loader, Stealth</td></tr>
+<tr><td><code>SIG_HIDDEN_LAUNCH</code></td><td>Ejecución sin ventana</td><td>Loader, Backdoor, RAT</td></tr>
+<tr><td><code>SIG_DOWNLOAD_CRADLE</code></td><td>Descarga desde la red</td><td>Downloader, Loader</td></tr>
+<tr><td><code>SIG_SCRIPT_PERSISTENCE</code></td><td>Tareas, claves Run, servicios o Inicio</td><td>Backdoor, RAT, Bot</td></tr>
+<tr><td><code>SIG_LOLBIN_ABUSE</code></td><td>Binarios de Windows usados para ejecutar código ajeno</td><td>Fileless, Loader</td></tr>
+<tr><td><code>SIG_BACKUP_DESTRUCTION</code>, <code>SIG_DISK_WIPE</code></td><td>Borrado de copias o de discos</td><td>Ransomware, Wiper</td></tr>
+<tr><td><code>SIG_CREDENTIAL_ACCESS</code>, <code>SIG_EXFILTRATION</code></td><td>Robo y envío de datos</td><td>Credential Stealer, Infostealer</td></tr>
+<tr><td><code>SIG_INPUT_CAPTURE</code>, <code>SIG_SCREEN_CAPTURE</code>, <code>SIG_CLIPBOARD</code></td><td>Teclado, pantalla o portapapeles</td><td>Keylogger, Screenlogger, Clipboard Hijacker</td></tr>
+<tr><td><code>SIG_CRYPTOMINER</code></td><td>Parámetros o protocolo de minería</td><td>Cryptominer</td></tr>
+<tr><td><code>SIG_MEMORY_INJECTION</code>, <code>SIG_AMSI_BYPASS</code></td><td>Código en memoria o intento de cegar a PowerShell</td><td>Fileless, Loader, Armored</td></tr>
+<tr><td><code>SIG_SCRIPT_AV_TAMPERING</code></td><td>Scripts contra Defender, el cortafuegos o los registros</td><td>Stealth, Armored, Troyano</td></tr>
+<tr><td><code>SIG_EMBEDDED_PE</code>, <code>SIG_INFLATED_BINARY</code></td><td>Ejecutable dentro de un script, o binario relleno de basura</td><td>Dropper, Loader, Armored</td></tr>
+<tr><td><code>SIG_UNRESOLVED_OBFUSCATION</code></td><td>Código que no se ha podido abrir</td><td>Obfuscated, Armored, Encrypted</td></tr>
+</table></div>
+<p>Los comportamientos habituales en administración solo cuentan si el script está ofuscado o acumula varios.</p>
+
+<h2 id="fuentes">Fuentes que se desofuscan</h2>
+<ul>
+  <li>Scripts en disco, accesos directos <code>.lnk</code> y archivos de texto con código disfrazado.</li>
+  <li>Líneas de comandos de procesos, servicios, persistencia y Registro.</li>
+  <li>Eventos 4104 de PowerShell y 4688 de creación de procesos, donde queda el malware sin archivo.</li>
+  <li>Suscripciones WMI permanentes.</li>
+</ul>
+<p>El texto completo de cada resultado se guarda en <code>acquisition/deobfuscated/</code>. El informe muestra los primeros 4000 caracteres.</p>
+
+<h2 id="preservacion">Preservación</h2>
+<ul>
+  <li>Los archivos por encima del límite quedan como <code>PartialPreservation</code>: SHA-256, primeros y últimos 2 MB, cabecera y secciones PE, importaciones y firma. Conserve el original.</li>
+  <li>Los firmados se omiten, pero se anotan su hash y su firmante. Se copian si están en una ruta de usuario junto a ejecutables sin firmar, por posible <em>DLL sideloading</em>.</li>
+  <li>Todo ejecutable sin firma válida de la cola de análisis se conserva.</li>
+</ul>
+
+<h2 id="privacidad">Privacidad del informe</h2>
+<p>Con <code>RedactSensitiveData</code>, el HTML tapa claves de navegador, contraseñas en comandos, correos y tarjetas. Los tokens de conexión del malware se muestran marcados como <code>[IoC]</code>.</p>
+<div class="note"><p><strong>Solo se tapa el informe.</strong> Los CSV, los TXT y las evidencias conservan los datos originales. El filtro reconoce patrones y puede dejar pasar alguno: revise el informe antes de compartirlo.</p></div>
+
+<h2 id="observaciones">Observaciones y anexos</h2>
+<p>Las secciones 28 y 29 del informe son del técnico. Hay tres formas de rellenarlas:</p>
+<ol>
+  <li><strong>En el propio HTML:</strong> escriba, adjunte archivos y pulse «Guardar copia con mis cambios». Se descarga una copia; el original no cambia y su hash sigue valiendo.</li>
+  <li><strong>En el menú:</strong> opción <code>15</code>, antes de generar el informe con la <code>9</code>.</li>
+  <li><strong>En la carpeta:</strong> copie los archivos en <code>annexes/</code>, dentro de la sesión, y genere el informe.</li>
+</ol>
+<p>Caben 10 MB por archivo y 30 MB en total. De los mayores, los ejecutables y los scripts solo se anotan nombre, tamaño y SHA-256.</p>
+
+<h2 id="errores">Códigos de error</h2>
+<p>Los mensajes de error están centralizados en <code>config\ErrorCatalog.psd1</code> y gestionados por <code>src\core\Errors.ps1</code>. Cada incidente muestra un código <code>BH-XXXX</code>, una explicación en español y la acción recomendada, mientras el detalle técnico saneado se registra en <code>audit\audit_log.txt</code> y en la cobertura incompleta (sección 5.1). La referencia completa de todos los códigos (<code>BH-1001</code> a <code>BH-1919</code>) está en <code>ERRORS.md</code>.</p>
+
+<h2 id="tests">Tests e integridad</h2>
+<pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-BunnyHunterTests.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Write-HashManifest.ps1</code></pre>
+<p>Los tests usan datos simulados e inofensivos, no necesitan Pester y no analizan el equipo. El segundo comando regenera <code>docs\file_manifest.sha256</code>; hágalo después de cualquier cambio.</p>
+
+<h2 id="limites">Límites</h2>
+<ul>
+  <li>Ninguna herramienta estática lo resuelve todo. Si la clave llega de Internet o depende del equipo, el contenido no se puede abrir: quedará como «NO VERIFICADO» y habrá que estudiarlo en un laboratorio aislado.</li>
+  <li>Los binarios compilados no se descompilan. Se miran firma, cabeceras, entropía, relleno y fechas.</li>
+  <li>No se extraen las macros de Office ni se abren ZIP, ISO o instaladores por dentro: se registran y preservan.</li>
+  <li>No se revisan el secuestro de COM, las extensiones del navegador ni el interior de WSL o de máquinas virtuales.</li>
+  <li>Un rootkit de kernel puede mentir a la herramienta, porque esta pregunta a Windows.</li>
+</ul>
+</main>
+</body>
+</html>

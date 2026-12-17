@@ -1,0 +1,37 @@
+# Resultados: pueden contener datos personales y muestras reales de malware
+output/
+Session_*/
+BunnyHunter_IR_Report*
+BunnyHunter_Evidence_*
+Malware_Caged_*
+Revert-BHContainment.ps1
+*.aes
+
+# Contenedores, volcados y capturas
+*.zip
+*.7z
+*.rar
+*.dmp
+*.mem
+*.evtx
+*.pcap
+*.pcapng
+
+# Binarios: el proyecto solo contiene scripts y documentacion
+*.exe
+*.dll
+*.sys
+
+# Secretos e indicadores privados
+.env
+*.pfx
+*.pem
+*.key
+*.private.psd1
+
+# Sistema y editores
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

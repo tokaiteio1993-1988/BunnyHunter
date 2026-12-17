@@ -1,2 +1,4 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Sin conversion de finales de linea: cambiaria los SHA-256 de docs/file_manifest.sha256
+*.ps1 -text
+*.psd1 -text
+tests/SyntheticData/** -text

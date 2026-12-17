@@ -1,0 +1,245 @@
+{
+  "_nota": "Escenario simulado con indicios hostiles. Todas las muestras son inofensivas y las direcciones son de documentacion.",
+  "SystemInventory": {
+    "ComputerName": "LAB-SINTETICO",
+    "CurrentUser": "LAB-SINTETICO\\usuario",
+    "IsElevatedAdmin": true,
+    "OsCaption": "Microsoft Windows 11 Pro (datos simulados)",
+    "OsVersion": "10.0.26100",
+    "OsBuildNumber": "26100",
+    "OsArchitecture": "64 bits",
+    "LastBootUpTimeUtc": "2026-01-10T08:00:00Z",
+    "BootupState": "Normal boot",
+    "RemovableMediaNow": "Ninguno",
+    "PowerShellVersion": "5.1"
+  },
+  "EntryVectorFindings": [],
+  "Processes": [
+    {
+      "ProcessName": "explorer.exe",
+      "PID": 700,
+      "ParentPID": 700,
+      "ParentProcessName": "explorer.exe",
+      "ExecutablePath": "C:\\Windows\\explorer.exe",
+      "CommandLine": "C:\\Windows\\explorer.exe",
+      "Owner": "LAB-SINTETICO\\usuario",
+      "StartTimeUtc": "2026-01-10T10:00:00Z",
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "ObservationNote": "Proceso estandar firmado"
+    },
+    {
+      "ProcessName": "svchost.exe",
+      "PID": 812,
+      "ParentPID": 700,
+      "ParentProcessName": "explorer.exe",
+      "ExecutablePath": "C:\\Windows\\System32\\svchost.exe",
+      "CommandLine": "C:\\Windows\\System32\\svchost.exe -k netsvcs -p",
+      "Owner": "LAB-SINTETICO\\usuario",
+      "StartTimeUtc": "2026-01-10T10:00:00Z",
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "ObservationNote": "Proceso estandar firmado"
+    },
+    {
+      "ProcessName": "svc.exe",
+      "PID": 4242,
+      "ParentPID": 700,
+      "ParentProcessName": "explorer.exe",
+      "ExecutablePath": "C:\\Users\\usuario\\AppData\\Roaming\\app\\svc.exe",
+      "CommandLine": "C:\\Users\\usuario\\AppData\\Roaming\\app\\svc.exe accept --token SINTETICO1234567890",
+      "Owner": "LAB-SINTETICO\\usuario",
+      "StartTimeUtc": "2026-01-10T10:00:00Z",
+      "SignatureStatus": "NotSigned",
+      "SignerSubject": "",
+      "ForensicFocusInterest": true,
+      "ObservationNote": "Proceso sin firma con conexion activa"
+    }
+  ],
+  "Services": [
+    {
+      "ServiceName": "Dnscache",
+      "DisplayName": "Cliente DNS",
+      "State": "Running",
+      "StartMode": "Auto",
+      "RawPathName": "C:\\Windows\\system32\\svchost.exe -k NetworkService -p",
+      "ResolvedBinaryPath": "C:\\Windows\\System32\\svchost.exe",
+      "BinaryExists": true,
+      "StartAccount": "NT AUTHORITY\\NetworkService",
+      "Dependencies": "",
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "AnalyticalNote": "Servicio estandar"
+    }
+  ],
+  "Drivers": [
+    {
+      "DriverName": "Tcpip",
+      "DisplayName": "Controlador TCP/IP",
+      "State": "Running",
+      "StartMode": "Boot",
+      "DriverType": "Kernel Driver",
+      "RawPathName": "System32\\drivers\\tcpip.sys",
+      "ResolvedBinaryPath": "C:\\Windows\\System32\\drivers\\tcpip.sys",
+      "BinaryExists": true,
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "AnalyticalNote": "Controlador estandar"
+    }
+  ],
+  "PersistenceItems": [
+    {
+      "Mechanism": "Registry_Run_RunOnce",
+      "Location": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+      "EntryName": "SecurityHealth",
+      "CommandOrPath": "C:\\Windows\\System32\\SecurityHealthSystray.exe",
+      "ResolvedBinaryPath": "C:\\Windows\\System32\\SecurityHealthSystray.exe",
+      "TargetFileExists": true,
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "AnalyticalNote": "Archivo presente en disco y firmado"
+    },
+    {
+      "Mechanism": "Scheduled_Task",
+      "Location": "\\",
+      "EntryName": "TareaSintetica",
+      "CommandOrPath": "C:\\Users\\usuario\\AppData\\Roaming\\app\\muestra_basura.cmd",
+      "ResolvedBinaryPath": "C:\\Users\\usuario\\AppData\\Roaming\\app\\muestra_basura.cmd",
+      "TargetFileExists": true,
+      "SignatureStatus": "NotSigned",
+      "SignerSubject": "",
+      "ForensicFocusInterest": true,
+      "AnalyticalNote": "Tarea que lanza un script sin firma"
+    }
+  ],
+  "NetworkConnections": [
+    {
+      "Protocol": "TCP",
+      "LocalAddress": "192.0.2.20",
+      "LocalPort": 50123,
+      "RemoteAddress": "198.51.100.10",
+      "RemotePort": 443,
+      "State": "Established",
+      "OwningPID": 700,
+      "ProcessName": "explorer",
+      "ProcessPath": "",
+      "IsTargetPortFocus": false,
+      "AnalyticalNote": "Conexion simulada"
+    },
+    {
+      "Protocol": "TCP",
+      "LocalAddress": "192.0.2.20",
+      "LocalPort": 50123,
+      "RemoteAddress": "203.0.113.50",
+      "RemotePort": 4455,
+      "State": "Established",
+      "OwningPID": 4242,
+      "ProcessName": "svc",
+      "ProcessPath": "",
+      "IsTargetPortFocus": true,
+      "AnalyticalNote": "Conexion simulada"
+    }
+  ],
+  "DnsCacheEntries": [
+    {
+      "EntryName": "www.example.com",
+      "RecordType": "A",
+      "Data": "198.51.100.10",
+      "TimeToLive": 300,
+      "Status": "Success"
+    }
+  ],
+  "PacketToolFindings": [],
+  "FirewallProfiles": [
+    {
+      "ProfileName": "Public",
+      "Enabled": true,
+      "DefaultInboundAction": "Block",
+      "DefaultOutboundAction": "Allow"
+    }
+  ],
+  "FirewallRules": [],
+  "DefenderStatus": {
+    "AMServiceEnabled": true,
+    "AntivirusEnabled": true,
+    "RealTimeProtectionEnabled": true,
+    "BehaviorMonitorEnabled": true,
+    "IoavProtectionEnabled": true,
+    "IsTamperProtected": true,
+    "AntivirusSignatureLastUpdated": "2026-01-10T10:00:00Z"
+  },
+  "DefenderExclusions": [
+    {
+      "ExclusionType": "ExclusionPath",
+      "ExclusionValue": "C:\\Users\\usuario\\AppData\\Roaming\\app",
+      "Source": "Simulado",
+      "AnalyticalNote": "Exclusion en ruta de usuario"
+    }
+  ],
+  "DefenderThreats": [],
+  "RegistryFindings": [],
+  "EventFindings": [],
+  "AnalyzedFiles": [
+    {
+      "EvidenceRole": "Persistence_TareaSintetica",
+      "FullPath": "C:\\Users\\usuario\\AppData\\Roaming\\app\\muestra_basura.cmd",
+      "FileName": "muestra_basura.cmd",
+      "Extension": ".cmd",
+      "SampleText": "@%QZXWVKPL%e%QZXWVKPL%cho off\r\nrem Muestra sintetica e inofensiva: solo muestra texto\r\n%QZXWVKPL%e%QZXWVKPL%c%QZXWVKPL%ho ho%QZXWVKPL%la\r\n%QZXWVKPL%e%QZXWVKPL%cho start /b svc.exe accept --token SINTETICO1234567890\r\n",
+      "ExistsOnDisk": true,
+      "SizeBytes": 216,
+      "CreationTimeUtc": "2026-01-10T10:00:00Z",
+      "LastWriteTimeUtc": "2026-01-10T10:00:00Z",
+      "LastAccessTimeUtc": "2026-01-10T10:00:00Z",
+      "PeCompileTimeUtc": "N/A",
+      "TimestampManipulated": false,
+      "TimestompDetail": "Sin anomalias",
+      "Sha256": "F064D313C8526BC281492086CD06C531D8F11BF8DB0B0D8B2DF88906DB8CAB78",
+      "SignatureStatus": "NotSigned",
+      "SignerSubject": "",
+      "CertificateThumbprint": "",
+      "DetectedRealType": "Text_Or_Script_File",
+      "IsPE": false,
+      "PeArchitecture": "N/A",
+      "PeSubsystem": "N/A",
+      "PeSectionNames": "",
+      "ShannonEntropy": 5.1,
+      "IsEncryptedOrUnreadable": false,
+      "PackingOrObfuscationHint": "Script de prueba inofensivo",
+      "ForensicNeutralityNote": "Datos simulados"
+    },
+    {
+      "EvidenceRole": "Download_Script",
+      "FullPath": "C:\\Users\\usuario\\Downloads\\muestra_char.ps1",
+      "FileName": "muestra_char.ps1",
+      "Extension": ".ps1",
+      "SampleText": "$a = ([char]104+[char]111+[char]108+[char]97)\r\n&('Wri'+'te-O'+'utput') $a\r\n",
+      "ExistsOnDisk": true,
+      "SizeBytes": 75,
+      "CreationTimeUtc": "2026-01-10T10:00:00Z",
+      "LastWriteTimeUtc": "2026-01-10T10:00:00Z",
+      "LastAccessTimeUtc": "2026-01-10T10:00:00Z",
+      "PeCompileTimeUtc": "N/A",
+      "TimestampManipulated": false,
+      "TimestompDetail": "Sin anomalias",
+      "Sha256": "7688F5799C0DDA0E6F78D3DDB92BD4253A7AAE9305AB06BE5F5BD701708D94C1",
+      "SignatureStatus": "NotSigned",
+      "SignerSubject": "",
+      "CertificateThumbprint": "",
+      "DetectedRealType": "Text_Or_Script_File",
+      "IsPE": false,
+      "PeArchitecture": "N/A",
+      "PeSubsystem": "N/A",
+      "PeSectionNames": "",
+      "ShannonEntropy": 5.1,
+      "IsEncryptedOrUnreadable": false,
+      "PackingOrObfuscationHint": "Script de prueba inofensivo",
+      "ForensicNeutralityNote": "Datos simulados"
+    }
+  ]
+}

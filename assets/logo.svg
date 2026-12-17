@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-labelledby="t d">
+  <title id="t">BunnyHunter</title>
+  <desc id="d">Un conejo negro de ojos brillantes dentro de una lupa iluminada, junto al nombre BunnyHunter</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B1222"/><stop offset="1" stop-color="#172848"/></linearGradient>
+    <radialGradient id="moon" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#D6FFF4"/><stop offset=".5" stop-color="#4DF0D0"/><stop offset="1" stop-color="#149FC4"/></radialGradient>
+    <radialGradient id="glow"><stop offset=".8" stop-color="#4DF0D0" stop-opacity=".32"/><stop offset="1" stop-color="#4DF0D0" stop-opacity="0"/></radialGradient>
+    <clipPath id="lens"><circle r="142"/></clipPath>
+  </defs>
+  <rect width="1200" height="400" rx="28" fill="url(#bg)"/>
+  <g transform="translate(212 188)">
+    <circle r="186" fill="url(#glow)"/>
+    <path d="M112 112 L178 178" stroke="#F4F7FB" stroke-width="34" stroke-linecap="round"/>
+    <circle r="152" fill="#F4F7FB"/>
+    <circle r="138" fill="url(#moon)"/>
+    <g clip-path="url(#lens)">
+      <path d="M-112 160 C-100 112 -55 98 0 98 C55 98 100 112 112 160 Z" fill="#131B2C"/>
+    </g>
+    <g fill="#070A12" stroke="#070A12" stroke-width="4" stroke-linejoin="round">
+      <path d="M-46 40 C-70 -6 -78 -70 -66 -106 C-60 -126 -42 -126 -32 -108 C-16 -78 -8 -30 -8 22 Z"/>
+      <path d="M8 22 C6 -30 14 -78 34 -102 C52 -122 84 -108 98 -78 C106 -60 108 -42 102 -34 C94 -26 84 -38 64 -44 C66 -16 60 16 46 40 Z"/>
+      <path d="M0 10 C40 10 66 32 70 62 C76 88 56 106 34 114 C22 122 10 125 0 125 C-10 125 -22 122 -34 114 C-56 106 -76 88 -70 62 C-66 32 -40 10 0 10 Z"/>
+    </g>
+    <path d="M-40 14 C-56 -22 -62 -68 -55 -95 C-51 -106 -45 -106 -40 -96 C-28 -70 -21 -30 -21 8 Z" fill="#3A4D72"/>
+    <path d="M42 -108 C62 -116 86 -102 98 -78 C106 -60 108 -42 102 -34 C94 -26 84 -38 64 -44 C62 -70 56 -92 42 -108 Z" fill="#3A4D72"/>
+    <g fill="#4DF0D0">
+      <path d="M-54 50 C-40 46 -22 52 -15 64 C-18 80 -32 84 -42 78 C-50 73 -54 62 -54 50 Z"/>
+      <path d="M54 50 C40 46 22 52 15 64 C18 80 32 84 42 78 C50 73 54 62 54 50 Z"/>
+    </g>
+    <g fill="#070A12"><circle cx="-32" cy="65" r="9"/><circle cx="32" cy="65" r="9"/></g>
+    <g fill="#F4F7FB"><circle cx="-28" cy="61" r="3.5"/><circle cx="36" cy="61" r="3.5"/></g>
+    <path d="M-7 86 H7 L0 93 Z" fill="#FF7B93" stroke="#FF7B93" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M-8 103 H8 V113 Q8 116 5 116 H-5 Q-8 116 -8 113 Z" fill="#F4F7FB"/>
+    <path d="M0 103 V116" stroke="#070A12" stroke-width="2"/>
+    <path d="M0 95 V101 M0 101 Q-9 108 -18 101 M0 101 Q9 108 18 101" fill="none" stroke="#8FA3C2" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M-62 86 L-92 80 M-62 95 L-90 99 M62 86 L92 80 M62 95 L90 99" stroke="#070A12" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <g font-family="'Segoe UI','Helvetica Neue',Arial,sans-serif">
+    <text x="450" y="206" font-size="104" font-weight="800" fill="#F4F7FB" textLength="650" lengthAdjust="spacingAndGlyphs">Bunny<tspan fill="#4DF0D0">Hunter</tspan></text>
+    <text x="454" y="264" font-size="31" fill="#B9C7DD">Análisis forense y caza de malware en Windows</text>
+  </g>
+</svg>

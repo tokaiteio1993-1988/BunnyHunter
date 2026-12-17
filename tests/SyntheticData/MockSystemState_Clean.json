@@ -1,0 +1,142 @@
+{
+  "_nota": "Escenario simulado de un equipo sin malware. Direcciones de documentacion (RFC 5737).",
+  "SystemInventory": {
+    "ComputerName": "LAB-SINTETICO",
+    "CurrentUser": "LAB-SINTETICO\\usuario",
+    "IsElevatedAdmin": true,
+    "OsCaption": "Microsoft Windows 11 Pro (datos simulados)",
+    "OsVersion": "10.0.26100",
+    "OsBuildNumber": "26100",
+    "OsArchitecture": "64 bits",
+    "LastBootUpTimeUtc": "2026-01-10T08:00:00Z",
+    "BootupState": "Normal boot",
+    "RemovableMediaNow": "Ninguno",
+    "PowerShellVersion": "5.1"
+  },
+  "EntryVectorFindings": [],
+  "Processes": [
+    {
+      "ProcessName": "explorer.exe",
+      "PID": 700,
+      "ParentPID": 700,
+      "ParentProcessName": "explorer.exe",
+      "ExecutablePath": "C:\\Windows\\explorer.exe",
+      "CommandLine": "C:\\Windows\\explorer.exe",
+      "Owner": "LAB-SINTETICO\\usuario",
+      "StartTimeUtc": "2026-01-10T10:00:00Z",
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "ObservationNote": "Proceso estandar firmado"
+    },
+    {
+      "ProcessName": "svchost.exe",
+      "PID": 812,
+      "ParentPID": 700,
+      "ParentProcessName": "explorer.exe",
+      "ExecutablePath": "C:\\Windows\\System32\\svchost.exe",
+      "CommandLine": "C:\\Windows\\System32\\svchost.exe -k netsvcs -p",
+      "Owner": "LAB-SINTETICO\\usuario",
+      "StartTimeUtc": "2026-01-10T10:00:00Z",
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "ObservationNote": "Proceso estandar firmado"
+    }
+  ],
+  "Services": [
+    {
+      "ServiceName": "Dnscache",
+      "DisplayName": "Cliente DNS",
+      "State": "Running",
+      "StartMode": "Auto",
+      "RawPathName": "C:\\Windows\\system32\\svchost.exe -k NetworkService -p",
+      "ResolvedBinaryPath": "C:\\Windows\\System32\\svchost.exe",
+      "BinaryExists": true,
+      "StartAccount": "NT AUTHORITY\\NetworkService",
+      "Dependencies": "",
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "AnalyticalNote": "Servicio estandar"
+    }
+  ],
+  "Drivers": [
+    {
+      "DriverName": "Tcpip",
+      "DisplayName": "Controlador TCP/IP",
+      "State": "Running",
+      "StartMode": "Boot",
+      "DriverType": "Kernel Driver",
+      "RawPathName": "System32\\drivers\\tcpip.sys",
+      "ResolvedBinaryPath": "C:\\Windows\\System32\\drivers\\tcpip.sys",
+      "BinaryExists": true,
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "AnalyticalNote": "Controlador estandar"
+    }
+  ],
+  "PersistenceItems": [
+    {
+      "Mechanism": "Registry_Run_RunOnce",
+      "Location": "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
+      "EntryName": "SecurityHealth",
+      "CommandOrPath": "C:\\Windows\\System32\\SecurityHealthSystray.exe",
+      "ResolvedBinaryPath": "C:\\Windows\\System32\\SecurityHealthSystray.exe",
+      "TargetFileExists": true,
+      "SignatureStatus": "Valid",
+      "SignerSubject": "CN=Microsoft Windows",
+      "ForensicFocusInterest": false,
+      "AnalyticalNote": "Archivo presente en disco y firmado"
+    }
+  ],
+  "NetworkConnections": [
+    {
+      "Protocol": "TCP",
+      "LocalAddress": "192.0.2.20",
+      "LocalPort": 50123,
+      "RemoteAddress": "198.51.100.10",
+      "RemotePort": 443,
+      "State": "Established",
+      "OwningPID": 700,
+      "ProcessName": "explorer",
+      "ProcessPath": "",
+      "IsTargetPortFocus": false,
+      "AnalyticalNote": "Conexion simulada"
+    }
+  ],
+  "DnsCacheEntries": [
+    {
+      "EntryName": "www.example.com",
+      "RecordType": "A",
+      "Data": "198.51.100.10",
+      "TimeToLive": 300,
+      "Status": "Success"
+    }
+  ],
+  "PacketToolFindings": [],
+  "FirewallProfiles": [
+    {
+      "ProfileName": "Public",
+      "Enabled": true,
+      "DefaultInboundAction": "Block",
+      "DefaultOutboundAction": "Allow"
+    }
+  ],
+  "FirewallRules": [],
+  "DefenderStatus": {
+    "AMServiceEnabled": true,
+    "AntivirusEnabled": true,
+    "RealTimeProtectionEnabled": true,
+    "BehaviorMonitorEnabled": true,
+    "IoavProtectionEnabled": true,
+    "IsTamperProtected": true,
+    "AntivirusSignatureLastUpdated": "2026-01-10T10:00:00Z"
+  },
+  "DefenderExclusions": [],
+  "DefenderThreats": [],
+  "RegistryFindings": [],
+  "EventFindings": [],
+  "AnalyzedFiles": []
+}
