@@ -155,7 +155,52 @@
     }
   ],
   "PacketToolFindings": [],
-  "FirewallProfiles": [
+  "ScanEvasionFindings": [
+    {
+      "Module": "evasion", "Category": "Flujos alternativos (ADS)", "Technique": "ADS_EJECUTABLE", "Severity": "Alta", "Mitre": "T1564.004",
+      "Target": "C:\\Users\\usuario\\AppData\\Roaming\\app\\notas.txt:carga.exe",
+      "Detail": "Flujo alternativo con un ejecutable (4096 bytes) escondido dentro de otro archivo o carpeta.",
+      "Evidence": "", "SignalGroup": "SCAN_EVASION", "TimestampUtc": "", "Verification": "Verificado"
+    },
+    {
+      "Module": "evasion", "Category": "Nombres enganosos", "Technique": "PUNTO_ESPACIO_FINAL", "Severity": "Alta", "Mitre": "T1564",
+      "Target": "C:\\ProgramData\\SyncHelper\\svc.exe.",
+      "Detail": "El nombre termina en punto o espacio: Windows lo recorta al abrirlo y las herramientas normales no lo encuentran.",
+      "Evidence": "", "SignalGroup": "SCAN_EVASION", "TimestampUtc": "", "Verification": "Verificado"
+    },
+    {
+      "Module": "evasion", "Category": "Configuracion que ciega", "Technique": "REGISTRO_DEBILITA_DEFENSA", "Severity": "Alta", "Mitre": "T1562.001",
+      "Target": "HKCU:\\Software\\Microsoft\\Windows Script\\Settings\\AmsiEnable = 0",
+      "Detail": "AMSI desactivado para Windows Script Host (VBScript/JScript sin analizar)",
+      "Evidence": "", "SignalGroup": "ANTI_ANALYSIS", "TimestampUtc": "", "Verification": "Verificado"
+    }
+  ],
+  "RootkitFindings": [
+    {
+      "Module": "rootkit", "Category": "Vista cruzada de tareas", "Technique": "TAREA_SIN_DESCRIPTOR", "Severity": "Alta", "Mitre": "T1053.005",
+      "Target": "\\SyncHelperRefresh",
+      "Detail": "La tarea existe en el Registro pero se le ha borrado el descriptor de seguridad (tecnica Tarrask).",
+      "Evidence": "", "SignalGroup": "ROOTKIT_HIDING", "TimestampUtc": "", "Verification": "Verificado"
+    },
+    {
+      "Module": "rootkit", "Category": "Autoeliminacion", "Technique": "EJECUTADO_Y_BORRADO", "Severity": "Alta", "Mitre": "T1070.004",
+      "Target": "C:\\Users\\usuario\\AppData\\Local\\Temp\\env_refresh.cmd",
+      "Detail": "Se ejecuto (consta en BAM) y se borro el 2026-01-10T08:05:00Z.",
+      "Evidence": "", "SignalGroup": "SELF_DELETE_TRACES", "TimestampUtc": "2026-01-10T08:05:00Z", "Verification": "Verificado"
+    },
+    {
+      "Module": "rootkit", "Category": "Bomba logica", "Technique": "TAREA_DISPARO_DIFERIDO", "Severity": "Alta", "Mitre": "T1053.005",
+      "Target": "\\EdgeUpdateTaskMachineQA",
+      "Detail": "Tarea con un unico disparo programado para el 2027-03-01 03:00 que ejecutara: cmd.exe /c vssadmin delete shadows /all /quiet.",
+      "Evidence": "cmd.exe /c vssadmin delete shadows /all /quiet", "SignalGroup": "LOGIC_BOMB", "TimestampUtc": "2027-03-01T02:00:00Z", "Verification": "Verificado"
+    },
+    {
+      "Module": "rootkit", "Category": "Antiforense", "Technique": "REGISTRO_SEGURIDAD_BORRADO", "Severity": "Alta", "Mitre": "T1070.001",
+      "Target": "Security (evento 1102)",
+      "Detail": "Se vacio el registro de Seguridad el 2026-01-10T08:06:00Z por usuario.",
+      "Evidence": "", "SignalGroup": "ANTI_FORENSICS", "TimestampUtc": "2026-01-10T08:06:00Z", "Verification": "Verificado"
+    }
+  ],  "FirewallProfiles": [
     {
       "ProfileName": "Public",
       "Enabled": true,

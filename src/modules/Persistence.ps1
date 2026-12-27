@@ -11,6 +11,33 @@ Set-StrictMode -Version Latest
     indicada) y suscripciones WMI permanentes (CommandLine y ActiveScript).
 #>
 
+function Get-BHWinlogonExtraPrograms {
+    <#
+    .SYNOPSIS
+        Devuelve los programas de un valor Shell o Userinit de Winlogon que no son el predeterminado de Windows.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('Shell', 'Userinit')]
+        [string]$Name,
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyString()]
+        [string]$Value
+    )
+
+    $winDir = if (-not [string]::IsNullOrWhiteSpace($env:SystemRoot)) { $env:SystemRoot.TrimEnd('\') } else { 'C:\Windows' }
+    $defaults = if ($Name -eq 'Shell') { @('explorer.exe', "$winDir\explorer.exe") } else { @('userinit.exe', "$winDir\system32\userinit.exe") }
+    foreach ($part in $Value.Split(',')) {
+        $token = $part.Trim()
+        if ($token -eq '') { continue }
+        $plain = [System.Environment]::ExpandEnvironmentVariables($token).Trim('"').Trim()
+        if ($defaults -contains $plain) { continue }
+        $token
+    }
+}
+
 function Get-BHPersistence {
     [CmdletBinding()]
     param()
@@ -294,49 +321,70 @@ function Get-BHPersistence {
                 -RecordIncompleteCoverage
         }
 
-        # 4. Winlogon (Shell / Userinit) e Image File Execution Options (Debugger): solo se registran valores NO estandar
-        $winlogonKeys = @(
+        # 4. Winlogon (Shell / Userinit) e Image File Execution Options (Debugger): solo se registran valores NO estandar.
+        # Se miran todos los usuarios con sesion cargada (no solo quien ejecuta la herramienta) y la directiva 'Shell'.
+        $winlogonKeys = New-Object System.Collections.Generic.List[string]
+        foreach ($wk in @(
             'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon',
             'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows NT\CurrentVersion\Winlogon',
-            'HKCU:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
-        )
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
+        )) { $winlogonKeys.Add($wk) }
+        $loadedSids = @()
+        try {
+            $hiveErrors = $null
+            $loadedSids = @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue -ErrorVariable hiveErrors | ForEach-Object { [string]$_.PSChildName } | Where-Object { $_ -notmatch '_Classes$' })
+            if (@($hiveErrors).Count -gt 0) {
+                Add-BHIncompleteCoverageRecord -Target 'Winlogon: HKEY_USERS' -Reason ("{0} usuario(s) cargado(s) no accesibles: {1}" -f @($hiveErrors).Count, @($hiveErrors)[0].Exception.Message) -Module 'persistence'
+            }
+            foreach ($wSid in $loadedSids) {
+                $winlogonKeys.Add(("Registry::HKEY_USERS\{0}\Software\Microsoft\Windows NT\CurrentVersion\Winlogon" -f $wSid))
+                $winlogonKeys.Add(("Registry::HKEY_USERS\{0}\Software\Microsoft\Windows\CurrentVersion\Policies\System" -f $wSid))
+            }
+            # Usuarios sin sesion iniciada: su registro no esta cargado y cargarlo modificaria el equipo analizado
+            foreach ($wProfile in @(Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction Stop)) {
+                $wSid = [string]$wProfile.PSChildName
+                if ($wSid -match '^S-1-(5-21|12-1)-[\d-]+$' -and $loadedSids -notcontains $wSid) {
+                    Add-BHIncompleteCoverageRecord -Target ("Winlogon: usuario {0}" -f $wSid) -Reason 'NO VERIFICADO: el usuario no tiene la sesion iniciada y su registro no esta cargado; su valor Shell no se ha podido leer.' -Module 'persistence'
+                }
+            }
+        }
+        catch {
+            Add-BHIncompleteCoverageRecord -Target 'Winlogon: usuarios' -Reason $_.Exception.Message -Module 'persistence'
+        }
         foreach ($wk in $winlogonKeys) {
             if (-not (Test-BHPath -LiteralPath $wk)) { continue }
             try {
                 $wProps = Get-ItemProperty -LiteralPath $wk -ErrorAction Stop
                 if ($null -eq $wProps) { continue }
-                foreach ($wName in @('Shell', 'Userinit')) {
+                $wNames = if ($wk -match '\\Policies\\System$') { @('Shell') } else { @('Shell', 'Userinit') }
+                foreach ($wName in $wNames) {
                     $wProp = $wProps.PSObject.Properties[$wName]
                     if ($null -eq $wProp -or [string]::IsNullOrWhiteSpace([string]$wProp.Value)) { continue }
                     $wVal = ([string]$wProp.Value).Trim()
-                    $isDefault = if ($wName -eq 'Shell') {
-                        ($wVal -imatch '^"?(?:[A-Za-z]:\\Windows\\)?explorer\.exe"?$')
-                    } else {
-                        ($wVal -imatch '^(?:[A-Za-z]:\\Windows\\system32\\)?userinit\.exe,?$')
+                    # Una entrada por cada programa anadido: con 'explorer.exe, malo.exe' hay que analizar malo.exe, no explorer.exe
+                    foreach ($wExtra in @(Get-BHWinlogonExtraPrograms -Name $wName -Value $wVal)) {
+                        $wBin = Resolve-BHBinaryPathFromCommand -RawPathName $wExtra
+                        $wExists = (-not [string]::IsNullOrWhiteSpace($wBin)) -and (Test-BHPath -LiteralPath $wBin -PathType Leaf)
+                        $wSig = if ($wExists) { Get-BHFileSignatureInfo -FilePath $wBin } else { [PSCustomObject]@{ Status = 'FileNotFound'; SignerSubject = '' } }
+                        $persistenceItems.Add([PSCustomObject]@{
+                            Mechanism          = 'Winlogon_Hijack'
+                            Location           = $wk
+                            EntryName          = $wName
+                            CommandOrPath      = $wVal
+                            ResolvedBinaryPath = $wBin
+                            TargetFileExists   = [bool]$wExists
+                            SignatureStatus    = $wSig.Status
+                            SignerSubject      = $wSig.SignerSubject
+                            ForensicFocusInterest = $true
+                            AnalyticalNote     = ("ALERTA WINLOGON: '{0}' arranca '{1}' al iniciar sesion, ademas o en lugar del programa normal de Windows (T1547.004). Solo es normal en equipos en modo quiosco." -f $wName, $wExtra)
+                        })
                     }
-                    if ($isDefault) { continue }
-                    $wBin = Resolve-BHBinaryPathFromCommand -RawPathName ($wVal -split ',')[0]
-                    $wExists = (-not [string]::IsNullOrWhiteSpace($wBin)) -and (Test-BHPath -LiteralPath $wBin -PathType Leaf)
-                    $wSig = if ($wExists) { Get-BHFileSignatureInfo -FilePath $wBin } else { [PSCustomObject]@{ Status = 'FileNotFound'; SignerSubject = '' } }
-                    $persistenceItems.Add([PSCustomObject]@{
-                        Mechanism          = 'Winlogon_Hijack'
-                        Location           = $wk
-                        EntryName          = $wName
-                        CommandOrPath      = $wVal
-                        ResolvedBinaryPath = $wBin
-                        TargetFileExists   = [bool]$wExists
-                        SignatureStatus    = $wSig.Status
-                        SignerSubject      = $wSig.SignerSubject
-                        ForensicFocusInterest = $true
-                        AnalyticalNote     = ("Valor Winlogon '{0}' distinto del predeterminado de Windows; revisar si se anade un ejecutable adicional al inicio de sesion." -f $wName)
-                    })
                 }
             }
             catch {
                 Add-BHIncompleteCoverageRecord -Target $wk -Reason $_.Exception.Message -Module 'persistence'
             }
         }
-
         $ifeoRoot = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options'
         if (Test-BHPath -LiteralPath $ifeoRoot) {
             try {

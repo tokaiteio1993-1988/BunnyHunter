@@ -25,7 +25,9 @@ El detalle técnico completo (tipo de excepción de .NET/Windows, ruta afectada 
 | [`BH-16xx`](#bh-16xx-análisis-estático-de-archivos-y-motor-de-desofuscación) | Análisis estático de archivos y motor de desofuscación | `BH-1601` – `BH-1610` |
 | [`BH-17xx`](#bh-17xx-preservación-zip-manifiesto-correlación-y-clasificación) | Preservación, ZIP, manifiesto, correlación y clasificación | `BH-1701` – `BH-1708` |
 | [`BH-18xx`](#bh-18xx-criptografía-bhv2bhv1-contraseñas-blindaje-y-autointegridad) | Criptografía BHV2/BHV1, contraseñas, blindaje y autointegridad | `BH-1801` – `BH-1811` |
-| [`BH-19xx`](#bh-19xx-informe-html-anexos-contención-remediación-y-verificación) | Informe HTML, anexos, contención, remediación, verificación y actualización | `BH-1901` – `BH-1919` |
+| [`BH-19xx`](#bh-19xx-informe-html-anexos-contención-remediación-y-verificación) | Informe HTML, anexos, contención, remediación y verificación | `BH-1901` – `BH-1915` |
+| [`BH-20xx`](#bh-20xx-antievasión-del-escaneo-rootkits-autoborrado-y-bombas-lógicas) | Antievasión del escaneo, rootkits, autoborrado y bombas lógicas | `BH-2001` – `BH-2009` |
+| [`BH-21xx`](#bh-21xx-recuperación-de-archivos-por-ruta) | Recuperación de archivos por ruta | `BH-2101` – `BH-2111` |
 
 ---
 
@@ -35,7 +37,7 @@ El detalle técnico completo (tipo de excepción de .NET/Windows, ruta afectada 
 
 **Archivo crítico del núcleo no encontrado** · Gravedad: `Critical`
 
-- **Qué significa:** Falta uno de los archivos esenciales en `src\core\` (`Audit.ps1`, `Errors.ps1`, `Common.ps1`, `Deobfuscation.ps1` o `Main.ps1`) y BunnyHunter no puede arrancar.
+- **Qué significa:** Falta uno de los archivos esenciales en `src\core\` (`Audit.ps1`, `Errors.ps1`, `Common.ps1`, `Deobfuscation.ps1`, `Native.ps1` o `Main.ps1`) y BunnyHunter no puede arrancar.
 - **Causas habituales:** Descarga incompleta, extracción parcial del ZIP del proyecto o un antivirus que puso en cuarentena un archivo del núcleo.
 - **Qué hacer:** Comprueba que la carpeta del proyecto está completa, revisa el historial de cuarentena si procede y vuelve a descargar o clonar el repositorio verificando `docs\file_manifest.sha256`.
 
@@ -43,7 +45,7 @@ El detalle técnico completo (tipo de excepción de .NET/Windows, ruta afectada 
 
 **Módulo forense ausente en disco** · Gravedad: `Warning`
 
-- **Qué significa:** Falta uno de los 20 archivos de `src\modules\`. BunnyHunter arranca, pero las funciones de ese módulo quedarán omitidas.
+- **Qué significa:** Falta uno de los 23 archivos de `src\modules\`. BunnyHunter arranca, pero las funciones de ese módulo quedarán omitidas.
 - **Causas habituales:** Borrado accidental o puesta en cuarentena por un antivirus.
 - **Qué hacer:** Restaura `src\modules\` desde una copia íntegra y verifica los hashes contra `docs\file_manifest.sha256`.
 
@@ -923,34 +925,181 @@ El detalle técnico completo (tipo de excepción de .NET/Windows, ruta afectada 
 - **Causas habituales:** Abrir `[11]` o `[12]` antes de pasar los pasos de investigación `[1]`–`[7]`, o equipo sin indicadores que requieran intervención.
 - **Qué hacer:** Ejecuta primero `[1]`–`[7]` (o `AUTO`) para recopilar evidencias y sellar el ZIP antes de evaluar cualquier cambio sobre el sistema.
 
-### BH-1916
+> [!NOTE]
+> Los códigos `BH-1916` a `BH-1919` eran del antiguo actualizador y de la comprobación de versión, que se eliminaron. Están retirados y no se reutilizarán para otra cosa.
 
-**No se pudo conectar o descargar la actualización desde GitHub** · Gravedad: `Error`
+---
 
-- **Qué significa:** Falló la consulta a la API de GitHub o la descarga del paquete ZIP desde el repositorio oficial, la URL de descarga no pertenecía a un dominio oficial permitido o se invocó en modo sintético (`-UseSyntheticData`).
-- **Causas habituales:** Equipo sin conexión a Internet (aislado por incidente), bloqueo TLS 1.2/proxy o ejecución junto a `-UseSyntheticData`.
-- **Qué hacer:** Verifica la conectividad HTTPS hacia `github.com` y `api.github.com` (TLS 1.2) y ejecuta `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\BunnyHunter.ps1 -Update` (o `/update`) sin `-UseSyntheticData`.
+## BH-20xx: Antievasión del escaneo, rootkits, autoborrado y bombas lógicas
 
-### BH-1917
+Lo que estos módulos (opción `[16]` y paso de `AUTO`) no pueden comprobar se declara **NO VERIFICADO** en la sección de cobertura del informe; nunca se da por limpio.
 
-**Paquete ZIP de actualización inválido o inseguro** · Gravedad: `Error`
+### BH-2001
 
-- **Qué significa:** El archivo ZIP no existe, está corrupto, le faltan archivos obligatorios (`BunnyHunter.ps1`, `config\BunnyHunter.Config.psd1`, `src\core\Main.ps1`), contiene rutas con salto de directorio (*ZipSlip*) o incluye extensiones binarias prohibidas (`.exe`, `.dll`, `.sys`, etc.).
-- **Causas habituales:** Descarga truncada o paquete manipulado que no procede del repositorio oficial.
-- **Qué hacer:** No apliques ese ZIP manualmente y repite la actualización oficial desde `https://github.com/tokaiteio1993-1988/BunnyHunter`.
+**Componente nativo no disponible** · Gravedad: `Error`
 
-### BH-1918
+- **Qué significa:** No se pudo cargar `src\native\BunnyHunterNative.cs`, el código de solo lectura que recorre carpetas sin normalizar nombres, abre procesos por número, lista los controladores del núcleo y lee el diario USN y la MFT. Todas esas comprobaciones quedan NO VERIFICADO.
+- **Causas habituales:** El archivo falta o un antivirus lo puso en cuarentena; ha cambiado desde que arrancó BunnyHunter (posible manipulación); PowerShell está en modo de lenguaje restringido (AppLocker/WDAC); o falló la compilación.
+- **Qué hacer:** Restaura el archivo desde una copia íntegra, compruébalo con `docs\file_manifest.sha256` y ejecuta BunnyHunter en una consola PowerShell normal.
 
-**Falló la verificación SHA-256 del paquete de actualización** · Gravedad: `Error`
+### BH-2002
 
-- **Qué significa:** Uno o más archivos declarados en `docs\file_manifest.sha256` dentro del paquete descargado faltan o tienen un hash SHA-256 distinto al esperado.
-- **Causas habituales:** Descarga alterada o archivo manifiesto desincronizado respecto a los scripts del ZIP.
-- **Qué hacer:** Descarta la actualización y vuelve a descargarla desde GitHub; los archivos locales no se modificaron.
+**Una comprobación antievasión no se pudo completar** · Gravedad: `Warning`
 
-### BH-1919
+- **Qué significa:** Falló una de las fuentes del módulo antievasión (recorrido de archivos, Defender, Registro, herramientas bloqueadas o archivo hosts). Las demás se revisaron igualmente.
+- **Causas habituales:** Permisos insuficientes, Defender no instalado o un error puntual de Windows.
+- **Qué hacer:** Mira el detalle en `audit\audit_log.txt`. Si es por permisos, repite como Administrador.
 
-**No se pudo aplicar la actualización en disco** · Gravedad: `Error`
+### BH-2003
 
-- **Qué significa:** Ocurrió un error al escribir un archivo nuevo o sobrescribir uno existente; el actualizador restauró automáticamente los archivos previos desde su copia de seguridad temporal.
-- **Causas habituales:** Otro proceso de PowerShell o editor bloquea un archivo del repositorio, permisos insuficientes en la carpeta o disco lleno.
-- **Qué hacer:** Cierra otras instancias de BunnyHunter o editores abiertos en la carpeta del proyecto y vuelve a ejecutar `-Update` o `/update`.
+**Carpetas que no se pudieron abrir (punto ciego)** · Gravedad: `Warning`
+
+- **Qué significa:** Durante el recorrido había carpetas que no se pudieron abrir. Su contenido no se ha analizado.
+- **Causas habituales:** Ejecución sin Administrador, o carpetas con permisos de denegación. El malware usa esos permisos para que los escáneres no entren.
+- **Qué hacer:** Repite como Administrador. Si ni siquiera un administrador puede abrir una carpeta de usuario, el informe la lista como hallazgo `CARPETA_INACCESIBLE`.
+
+### BH-2004
+
+**Comprobación de bajo nivel que necesita Administrador** · Gravedad: `Warning`
+
+- **Qué significa:** Windows solo deja leer como Administrador los controladores cargados en el núcleo, el diario USN, la MFT en bruto, el registro BAM, el registro de Seguridad y las tareas del Registro (TaskCache).
+- **Causas habituales:** Consola abierta sin "Ejecutar como administrador".
+- **Qué hacer:** Abre PowerShell como Administrador y repite la opción `[16]`.
+
+### BH-2005
+
+**Una comprobación de rootkits o bombas lógicas no se pudo completar** · Gravedad: `Warning`
+
+- **Qué significa:** Falló una de las vistas cruzadas (procesos, controladores, tareas, Registro o MFT) o una de las fuentes de autoborrado y bombas lógicas. El resto se revisó igualmente.
+- **Causas habituales:** Servicio WMI o Programador de tareas que no responde, permisos o un error puntual.
+- **Qué hacer:** Mira el detalle en `audit\audit_log.txt`. Si la misma fuente falla siempre, puede que algo la esté bloqueando a propósito: anótalo.
+
+### BH-2006
+
+**No se pudo leer el diario USN** · Gravedad: `Warning`
+
+- **Qué significa:** No se pudieron leer los borrados recientes del diario de cambios del disco, que sirven para detectar programas que se ejecutan y se borran solos.
+- **Causas habituales:** Sin Administrador, diario desactivado o borrado (`fsutil usn deletejournal`).
+- **Qué hacer:** Ejecuta como Administrador. Si el diario no existe en un equipo que se usa a diario, es sospechoso: alguien pudo borrarlo.
+
+### BH-2007
+
+**Fallo en la lectura NTFS en bruto de la vista cruzada** · Gravedad: `Warning`
+
+- **Qué significa:** No se pudo leer la MFT para compararla con lo que devuelve Windows, así que la búsqueda de archivos ocultos por un rootkit queda NO VERIFICADO.
+- **Causas habituales:** Volumen que no es NTFS, BitLocker bloqueado, error de lectura del disco o registro MFT dañado.
+- **Qué hacer:** Comprueba que el volumen es NTFS y está desbloqueado. Si el disco da errores, haz primero una imagen forense.
+
+### BH-2008
+
+**Recorrido parcial por límite de tiempo o de elementos** · Gravedad: `Warning`
+
+- **Qué significa:** Una zona tenía más archivos de los que caben en el límite configurado y solo se revisó en parte.
+- **Causas habituales:** Perfiles con muchísimos archivos (cachés, `node_modules`, descargas) o un disco lento.
+- **Qué hacer:** Sube `MaxEntriesPerRoot`, `TimeBudgetSecondsPerRoot` o `TotalTimeBudgetSeconds` en `config\EvasionSignatures.psd1` y repite `[16]`.
+
+### BH-2009
+
+**Catálogo `config\EvasionSignatures.psd1` ausente o inválido** · Gravedad: `Error`
+
+- **Qué significa:** No se pudo cargar el archivo de reglas de los módulos antievasión y de rootkits.
+- **Causas habituales:** Archivo borrado, editado con un error de sintaxis o en cuarentena.
+- **Qué hacer:** Restáuralo desde una copia íntegra y comprueba su hash con `docs\file_manifest.sha256`.
+
+---
+
+## BH-21xx: Recuperación de archivos por ruta
+
+La opción `[17]` (o `-RecoverPath`) saca una copia verificada de cualquier archivo. Cada recuperación deja `recuperacion.json` con todos los intentos y avisos.
+
+### BH-2101
+
+**Ruta de recuperación vacía o no válida** · Gravedad: `Error`
+
+- **Qué significa:** La ruta no es absoluta.
+- **Causas habituales:** Falta la letra de unidad o se escribió una ruta relativa.
+- **Qué hacer:** Escribe la ruta completa, por ejemplo `C:\Users\usuario\Documents\documento.txt`. Para un flujo alternativo usa `archivo:flujo`.
+
+### BH-2102
+
+**Archivo no encontrado por ningún método** · Gravedad: `Error`
+
+- **Qué significa:** Ni la API, ni la MFT en bruto (borrados incluidos), ni las copias sombra, ni la Papelera tienen ese archivo.
+- **Causas habituales:** Ruta mal escrita (mayúsculas, caracteres invisibles) o archivo borrado hace tiempo cuyo registro MFT ya se reutilizó.
+- **Qué hacer:** Revisa la ruta. Si se borró hace tiempo, prueba con una herramienta de tallado (*carving*) sobre una imagen del disco.
+
+### BH-2103
+
+**Un método de recuperación falló; se prueba el siguiente** · Gravedad: `Warning`
+
+- **Qué significa:** La copia por un método (API, copia de seguridad o copia sombra) no fue posible.
+- **Causas habituales:** Archivo bloqueado en exclusiva, permisos o copia sombra no accesible.
+- **Qué hacer:** Nada: BunnyHunter prueba el siguiente método. Cada intento queda en `recuperacion.json`.
+
+### BH-2104
+
+**Lectura NTFS en bruto no disponible** · Gravedad: `Warning`
+
+- **Qué significa:** No se puede leer el volumen en bruto, así que no se pueden sacar archivos bloqueados en exclusiva, ocultos por un rootkit ni borrados.
+- **Causas habituales:** Sin Administrador, componente nativo no disponible (`BH-2001`) o ruta de red.
+- **Qué hacer:** Ejecuta como Administrador sobre una ruta local con letra de unidad.
+
+### BH-2105
+
+**Error en la lectura NTFS en bruto** · Gravedad: `Error`
+
+- **Qué significa:** Falló la lectura de la MFT o de los datos del archivo.
+- **Causas habituales:** Volumen que no es NTFS (FAT32, exFAT, ReFS), registro dañado o errores físicos del disco.
+- **Qué hacer:** Comprueba el sistema de archivos. Si el disco falla, haz primero una imagen forense y trabaja sobre ella.
+
+### BH-2106
+
+**Copia recuperada pero NO VERIFICADA** · Gravedad: `Warning`
+
+- **Qué significa:** Hay copia, pero no se puede garantizar que sea el contenido original. Puede deberse a que:
+  - el archivo estaba borrado y parte de sus datos pueden estar sobrescritos;
+  - está cifrado con EFS (se guarda cifrado);
+  - está comprimido por WOF (la copia en bruto no tiene los datos descomprimidos);
+  - la lectura por la API y la lectura de la MFT dan contenidos distintos.
+- **Causas habituales:** Archivo borrado, cifrado o comprimido por el sistema. Si la API y la MFT no coinciden, puede ser un archivo que cambió mientras se copiaba o un rootkit que falsea lo que se lee.
+- **Qué hacer:** Lee las notas de `recuperacion.json` antes de usar la copia. Si la API y la MFT no coinciden, compara las dos copias que se guardan.
+
+### BH-2107
+
+**El archivo escrito no coincide con lo leído** · Gravedad: `Error`
+
+- **Qué significa:** El SHA-256 de la copia guardada no es el de los bytes leídos del origen.
+- **Causas habituales:** Fallo del disco o de la memoria USB de destino.
+- **Qué hacer:** No uses esa copia (queda renombrada como `.HASH_DISTINTO`). Repite la recuperación en otro destino.
+
+### BH-2108
+
+**Espacio insuficiente en el destino** · Gravedad: `Error`
+
+- **Qué significa:** La carpeta de destino no tiene espacio suficiente para la copia y su verificación.
+- **Causas habituales:** Disco o memoria USB casi llenos.
+- **Qué hacer:** Elige un destino con, al menos, el doble del tamaño del archivo libre.
+
+### BH-2109
+
+**Archivo borrado y destino en el mismo disco** · Gravedad: `Warning`
+
+- **Qué significa:** El archivo está borrado y la carpeta de destino está en el mismo volumen. Escribir ahí podría machacar justo los datos que se quieren recuperar, así que no se ha escrito nada.
+- **Causas habituales:** Destino por defecto (la carpeta de la sesión, que suele estar en `C:`).
+- **Qué hacer:** Repite con la carpeta de destino en otro disco, por ejemplo una memoria USB.
+
+### BH-2110
+
+**La ruta es una carpeta** · Gravedad: `Warning`
+
+- **Qué significa:** Se indicó una carpeta sin confirmar que se quieren recuperar todos sus archivos.
+- **Causas habituales:** No se escribió `SI` al confirmarlo en el menú.
+- **Qué hacer:** Vuelve a indicarla y escribe `SI`. Por línea de comandos, `-RecoverPath` ya recorre carpetas.
+
+### BH-2111
+
+**No se pudieron escribir los metadatos de la recuperación** · Gravedad: `Warning`
+
+- **Qué significa:** La copia se hizo, pero falló la escritura de `recuperacion.json`, del testigo SHA-256 o del atributo de solo lectura.
+- **Causas habituales:** Permisos o espacio en el destino.
+- **Qué hacer:** Anota a mano el SHA-256 que muestra la consola y revisa el destino.

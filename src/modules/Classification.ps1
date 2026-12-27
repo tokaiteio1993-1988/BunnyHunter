@@ -228,7 +228,11 @@ $Script:BHBehaviorSignalMap = @(
     @('SIG_MEMORY_INJECTION', @('MEMORY_INJECTION'), 'Ejecucion en Memoria', 3, $true, 'Inyeccion o carga directa de codigo en memoria'),
     @('SIG_AMSI_BYPASS', @('AMSI_BYPASS'), 'Camuflaje y Evasion Defensiva', 3, $true, 'Intento de desactivar AMSI o el registro de PowerShell'),
     @('SIG_SCRIPT_AV_TAMPERING', @('SECURITY_TAMPERING'), 'Camuflaje y Evasion Defensiva', 3, $true, 'Scripts que manipulan Defender, el cortafuegos o los registros de eventos'),
-    @('SIG_EXFILTRATION', @('EXFILTRATION'), 'Mando y Control (C2) y Red', 2, $false, 'Envio de datos a servicios externos')
+    @('SIG_EXFILTRATION', @('EXFILTRATION'), 'Mando y Control (C2) y Red', 2, $false, 'Envio de datos a servicios externos'),
+    @('SIG_SCRIPT_LOGIC_BOMB', @('LOGIC_BOMB'), 'Impacto y Destruccion', 2, $false, 'Scripts con cargas condicionadas a una fecha, hora o disparador diferido'),
+    @('SIG_SCRIPT_ANTI_ANALYSIS', @('ANTI_ANALYSIS'), 'Camuflaje y Evasion Defensiva', 2, $false, 'Scripts que comprueban si los estan analizando (depurador, maquina virtual o herramientas)'),
+    @('SIG_SCRIPT_ANTI_FORENSICS', @('ANTI_FORENSICS'), 'Camuflaje y Evasion Defensiva', 3, $true, 'Scripts que borran o falsean rastros forenses'),
+    @('SIG_SCRIPT_ADS_HIDING', @('ADS_HIDING'), 'Camuflaje y Evasion Defensiva', 2, $false, 'Scripts que esconden o lanzan datos desde flujos alternativos NTFS')
 )
 
 function Get-BHScriptBehaviorSignals {
@@ -440,7 +444,9 @@ function Get-BHObservedSignals {
         $isWritablePathExclusion = $false
         foreach ($dx in $defExcl) {
             $val = if ($dx.PSObject.Properties.Match('ExclusionValue').Count -gt 0) { [string]$dx.ExclusionValue } else { '' }
-            if ($val -imatch 'AppData|Temp|Downloads|ProgramData|Users\\[^\\]+\\') {
+            $dxType = if ($dx.PSObject.Properties.Match('ExclusionType').Count -gt 0) { [string]$dx.ExclusionType } else { '' }
+            $dxRisk = if ($dxType -and $val.Trim()) { Get-BHDefenderExclusionRisk -Type $dxType -Value $val } else { '' }
+            if ($dxRisk -or $val -imatch 'AppData|Temp|Downloads|ProgramData|Users\\[^\\]+\\') {
                 $isWritablePathExclusion = $true
                 break
             }
@@ -491,7 +497,8 @@ function Get-BHObservedSignals {
             ($_.PSObject.Properties.Match('CommandOrPath').Count -gt 0 -and $_.CommandOrPath -imatch '\.(cmd|bat|vbs|ps1)($|\s)') -or
             ($_.PSObject.Properties.Match('EntryName').Count -gt 0 -and $iocClassNames.Count -gt 0 -and ($iocClassNames -contains ([string]$_.EntryName).ToLowerInvariant()))
         ) -and
-        -not ($_.PSObject.Properties.Match('SignatureStatus').Count -gt 0 -and $_.SignatureStatus -eq 'Valid' -and $_.PSObject.Properties.Match('TargetFileExists').Count -gt 0 -and $_.TargetFileExists -eq $true -and ($_.PSObject.Properties.Match('CommandOrPath').Count -eq 0 -or [string]$_.CommandOrPath -notmatch '\.(cmd|bat|vbs|ps1)($|\s)'))
+        # Un Winlogon alterado puntua aunque el programa este firmado (cmd.exe y powershell.exe tambien lo estan)
+        -not (-not ($_.PSObject.Properties.Match('Mechanism').Count -gt 0 -and $_.Mechanism -eq 'Winlogon_Hijack') -and $_.PSObject.Properties.Match('SignatureStatus').Count -gt 0 -and $_.SignatureStatus -eq 'Valid' -and $_.PSObject.Properties.Match('TargetFileExists').Count -gt 0 -and $_.TargetFileExists -eq $true -and ($_.PSObject.Properties.Match('CommandOrPath').Count -eq 0 -or [string]$_.CommandOrPath -notmatch '\.(cmd|bat|vbs|ps1)($|\s)'))
     })
     if ($susPers.Count -gt 0) {
         $artDetails = @($susPers | ForEach-Object { ("'{0}' -> '{1}' ({2})" -f $_.EntryName, $_.CommandOrPath, $_.Mechanism) })
@@ -664,6 +671,37 @@ function Get-BHObservedSignals {
             SourceModule = 'registry'
             ArtifactKeys = @($artKeys)
             EvidenceText = ("Dispositivos USB registrados en USBSTOR con indicios de ejecucion o artefactos en unidad extraible: {0}. Correlaciones: [{1}]" -f ($artDetails -join ', '), ($removableArtifacts -join '; '))
+        }
+    }
+
+    # 11B. Antievasion, rootkits, autoborrado y bombas logicas. Solo puntuan los hallazgos de gravedad Alta o Media;
+    # los de gravedad Baja quedan en el informe como contexto.
+    $lowLevel = @()
+    foreach ($prop in @('ScanEvasionFindings', 'RootkitFindings')) {
+        if ($null -ne $Script:BHSession -and $Script:BHSession.PSObject.Properties.Match($prop).Count -gt 0) {
+            $lowLevel += @($Script:BHSession.$prop | Where-Object { $null -ne $_ -and $_.PSObject.Properties.Match('SignalGroup').Count -gt 0 })
+        }
+    }
+    $lowLevelSignals = @(
+        @('SIG_SCAN_EVASION', 'SCAN_EVASION', 'Camuflaje y Evasion Defensiva', 'evasion', 'Tecnicas para que el escaner o el analista no vean archivos o datos'),
+        @('SIG_ANTI_ANALYSIS', 'ANTI_ANALYSIS', 'Camuflaje y Evasion Defensiva', 'evasion', 'Configuracion que ciega al antivirus, a los registros o bloquea herramientas de analisis'),
+        @('SIG_ROOTKIT_HIDING', 'ROOTKIT_HIDING', 'Modo Kernel y Bajo Nivel', 'rootkit', 'Elementos que una vista del sistema muestra y otra oculta (comportamiento de rootkit)'),
+        @('SIG_SELF_DELETE_TRACES', 'SELF_DELETE_TRACES', 'Camuflaje y Evasion Defensiva', 'antiforensics', 'Programas ejecutados o en ejecucion que ya no existen en disco, o borrados programados'),
+        @('SIG_ANTI_FORENSICS', 'ANTI_FORENSICS', 'Camuflaje y Evasion Defensiva', 'antiforensics', 'Registros de eventos o diario USN borrados o recreados'),
+        @('SIG_LOGIC_BOMB', 'LOGIC_BOMB', 'Impacto y Destruccion', 'logicbomb', 'Cargas diferidas o condicionadas (tareas, disparadores WMI) propias de una bomba logica')
+    )
+    foreach ($ls in $lowLevelSignals) {
+        $hitsLl = @($lowLevel | Where-Object { [string]$_.SignalGroup -eq $ls[1] -and [string]$_.Severity -in @('Alta', 'Media') })
+        if ($hitsLl.Count -eq 0) { continue }
+        $hasHigh = @($hitsLl | Where-Object { [string]$_.Severity -eq 'Alta' }).Count -gt 0
+        $signals[$ls[0]] = [PSCustomObject]@{
+            Code         = $ls[0]
+            Family       = $ls[2]
+            Weight       = $(if ($hasHigh) { 3 } else { 2 })
+            IsStrong     = [bool]$hasHigh
+            SourceModule = $ls[3]
+            ArtifactKeys = @($hitsLl | ForEach-Object { ([string]$_.Target).ToLowerInvariant() } | Select-Object -Unique)
+            EvidenceText = ("{0}: {1}" -f $ls[4], (@($hitsLl | Select-Object -First 25 | ForEach-Object { "[{0}] {1} '{2}'" -f $_.Severity, $_.Technique, $_.Target }) -join '; '))
         }
     }
 
@@ -947,7 +985,33 @@ $Script:BHAffinityMatrixDefinitions = @(
     [PSCustomObject]@{ CategoryId = 17; CategoryName = 'Dropper'; SignalCode = 'SIG_EMBEDDED_PE'; AffinityScore = 40; Justification = 'El script transporta un ejecutable.' },
     [PSCustomObject]@{ CategoryId = 18; CategoryName = 'Loader'; SignalCode = 'SIG_EMBEDDED_PE'; AffinityScore = 25; Justification = 'El script prepara la carga de un ejecutable.' },
     [PSCustomObject]@{ CategoryId = 48; CategoryName = 'Armored Malware'; SignalCode = 'SIG_INFLATED_BINARY'; AffinityScore = 25; Justification = 'Tamano inflado para eludir sandboxes.' },
-    [PSCustomObject]@{ CategoryId = 3; CategoryName = 'Troyano'; SignalCode = 'SIG_INFLATED_BINARY'; AffinityScore = 12; Justification = 'Binario sin firma manipulado para pasar desapercibido.' }
+    [PSCustomObject]@{ CategoryId = 3; CategoryName = 'Troyano'; SignalCode = 'SIG_INFLATED_BINARY'; AffinityScore = 12; Justification = 'Binario sin firma manipulado para pasar desapercibido.' },
+
+    # Antievasion, rootkits, autoborrado y bombas logicas (modulos 'evasion' y 'rootkit')
+    [PSCustomObject]@{ CategoryId = 7; CategoryName = 'Rootkit'; SignalCode = 'SIG_ROOTKIT_HIDING'; AffinityScore = 50; Justification = 'Procesos, controladores, tareas, archivos o valores que una vista del sistema muestra y otra oculta.' },
+    [PSCustomObject]@{ CategoryId = 7; CategoryName = 'Rootkit'; SignalCode = 'SIG_SCAN_EVASION'; AffinityScore = 12; Justification = 'Tecnicas para que el escaner no vea los archivos.' },
+    [PSCustomObject]@{ CategoryId = 7; CategoryName = 'Rootkit'; SignalCode = 'SIG_ANTI_FORENSICS'; AffinityScore = 10; Justification = 'Borrado de rastros que delatarian la ocultacion.' },
+    [PSCustomObject]@{ CategoryId = 50; CategoryName = 'Kernel Malware'; SignalCode = 'SIG_ROOTKIT_HIDING'; AffinityScore = 30; Justification = 'Ocultacion propia de codigo con acceso al nucleo.' },
+    [PSCustomObject]@{ CategoryId = 49; CategoryName = 'Stealth Malware'; SignalCode = 'SIG_ROOTKIT_HIDING'; AffinityScore = 25; Justification = 'Ocultacion activa ante las herramientas del sistema.' },
+    [PSCustomObject]@{ CategoryId = 49; CategoryName = 'Stealth Malware'; SignalCode = 'SIG_SCAN_EVASION'; AffinityScore = 30; Justification = 'Nombres, flujos y carpetas preparados para que el escaner no los vea.' },
+    [PSCustomObject]@{ CategoryId = 49; CategoryName = 'Stealth Malware'; SignalCode = 'SIG_ANTI_FORENSICS'; AffinityScore = 20; Justification = 'Eliminacion de registros y del diario del sistema de archivos.' },
+    [PSCustomObject]@{ CategoryId = 49; CategoryName = 'Stealth Malware'; SignalCode = 'SIG_SELF_DELETE_TRACES'; AffinityScore = 20; Justification = 'Programas ejecutados que ya no estan en disco.' },
+    [PSCustomObject]@{ CategoryId = 49; CategoryName = 'Stealth Malware'; SignalCode = 'SIG_SCRIPT_ADS_HIDING'; AffinityScore = 20; Justification = 'Datos escondidos en flujos alternativos.' },
+    [PSCustomObject]@{ CategoryId = 48; CategoryName = 'Armored Malware'; SignalCode = 'SIG_ANTI_ANALYSIS'; AffinityScore = 35; Justification = 'Bloquea herramientas de analisis o de seguridad.' },
+    [PSCustomObject]@{ CategoryId = 48; CategoryName = 'Armored Malware'; SignalCode = 'SIG_SCRIPT_ANTI_ANALYSIS'; AffinityScore = 30; Justification = 'Detecta depuradores, maquinas virtuales o herramientas de analisis.' },
+    [PSCustomObject]@{ CategoryId = 48; CategoryName = 'Armored Malware'; SignalCode = 'SIG_SCAN_EVASION'; AffinityScore = 20; Justification = 'Preparado para pasar inadvertido al escaner.' },
+    [PSCustomObject]@{ CategoryId = 48; CategoryName = 'Armored Malware'; SignalCode = 'SIG_SCRIPT_ANTI_FORENSICS'; AffinityScore = 20; Justification = 'Destruye rastros para impedir el analisis.' },
+    [PSCustomObject]@{ CategoryId = 21; CategoryName = 'Logic Bomb'; SignalCode = 'SIG_LOGIC_BOMB'; AffinityScore = 60; Justification = 'Carga programada para dispararse en una fecha, hora o evento concretos.' },
+    [PSCustomObject]@{ CategoryId = 21; CategoryName = 'Logic Bomb'; SignalCode = 'SIG_SCRIPT_LOGIC_BOMB'; AffinityScore = 45; Justification = 'Script con una condicion de fecha u hora que libera la carga.' },
+    [PSCustomObject]@{ CategoryId = 21; CategoryName = 'Logic Bomb'; SignalCode = 'SIG_SELF_DELETE_TRACES'; AffinityScore = 10; Justification = 'La carga elimina su rastro tras dispararse.' },
+    [PSCustomObject]@{ CategoryId = 22; CategoryName = 'Wiper'; SignalCode = 'SIG_LOGIC_BOMB'; AffinityScore = 15; Justification = 'Destruccion diferida programada.' },
+    [PSCustomObject]@{ CategoryId = 19; CategoryName = 'Fileless Malware'; SignalCode = 'SIG_LOGIC_BOMB'; AffinityScore = 10; Justification = 'Disparadores WMI o tareas que ejecutan codigo sin archivo.' },
+    [PSCustomObject]@{ CategoryId = 19; CategoryName = 'Fileless Malware'; SignalCode = 'SIG_SELF_DELETE_TRACES'; AffinityScore = 15; Justification = 'Proceso en marcha cuyo archivo ya no existe.' },
+    [PSCustomObject]@{ CategoryId = 17; CategoryName = 'Dropper'; SignalCode = 'SIG_SELF_DELETE_TRACES'; AffinityScore = 15; Justification = 'El instalador desaparece tras desplegar la carga.' },
+    [PSCustomObject]@{ CategoryId = 18; CategoryName = 'Loader'; SignalCode = 'SIG_SELF_DELETE_TRACES'; AffinityScore = 10; Justification = 'El cargador elimina su rastro.' },
+    [PSCustomObject]@{ CategoryId = 40; CategoryName = 'Obfuscated Malware'; SignalCode = 'SIG_SCAN_EVASION'; AffinityScore = 10; Justification = 'Nombres enganosos o caracteres invisibles.' },
+    [PSCustomObject]@{ CategoryId = 3; CategoryName = 'Troyano'; SignalCode = 'SIG_SCAN_EVASION'; AffinityScore = 12; Justification = 'Suplantacion de nombres o extensiones para enganar al usuario.' },
+    [PSCustomObject]@{ CategoryId = 22; CategoryName = 'Wiper'; SignalCode = 'SIG_SCRIPT_ANTI_FORENSICS'; AffinityScore = 12; Justification = 'Borrado de rastros junto a la destruccion de datos.' }
 )
 
 

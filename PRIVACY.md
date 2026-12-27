@@ -4,7 +4,7 @@
 
 BunnyHunter trabaja en local. No tiene telemetría, publicidad, cuentas ni funciones para enviar resultados. El autor no recibe tus datos.
 
-En uso normal no realiza conexiones de red propias: únicamente se conecta por HTTPS a `https://github.com/tokaiteio1993-1988/BunnyHunter` cuando ejecutas de forma explícita `-Update`, `/update` o la opción `UPDATE` del menú (y siempre valida los hashes SHA-256 antes de aplicar archivos). Windows puede hacer conexiones propias, por ejemplo al comprobar certificados. Desconecta la red si necesitas aislamiento total.
+No hace conexiones de red propias: ni telemetría, ni comprobación de versiones, ni descargas. Windows puede hacer conexiones propias, por ejemplo al comprobar certificados. Desconecta la red si necesitas aislamiento total.
 
 ## Qué puede guardar
 

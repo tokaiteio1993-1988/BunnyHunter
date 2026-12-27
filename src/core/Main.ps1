@@ -5,7 +5,7 @@ Set-StrictMode -Version Latest
 .SYNOPSIS
     Controlador principal y menu interactivo de BunnyHunter (DFIR Toolkit).
 .DESCRIPTION
-    Gestiona el estado de sesion, presenta el menu obligatorio de 14 opciones + salida,
+    Gestiona el estado de sesion, presenta el menu de 17 opciones + salida,
     valida entradas, captura excepciones y despacha las invocaciones hacia cada modulo
     manteniendo separacion estricta entre investigacion de solo lectura y respuesta controlada.
 #>
@@ -176,6 +176,9 @@ function Initialize-BunnyHunterSession {
         NetworkConnections    = @()
         DnsCacheEntries       = @()
         PacketToolFindings    = @()
+        ScanEvasionFindings   = @()
+        RootkitFindings       = @()
+        RecoveredFiles        = @()
         FirewallProfiles      = @()
         FirewallRules         = @()
         DefenderStatus        = $null
@@ -410,12 +413,14 @@ function Show-BunnyHunterMenu {
     Write-Host " [13] Verificacion posterior" -ForegroundColor Yellow
     Write-Host " [14] Exportar evidencias" -ForegroundColor Green
     Write-Host " [15] Observaciones del tecnico y anexos (nmap, Procmon, capturas...)" -ForegroundColor Green
+    Write-Host " [16] Antievasion del escaneo, rootkits, autoborrado y bombas logicas" -ForegroundColor White
+    Write-Host " [17] Recuperar archivos por ruta (bloqueados, ocultos o borrados)" -ForegroundColor Green
     $autoTag = if ($Script:BHSession.NoPreservation) { 'SIN copia de evidencias (-NoPreservation)' } else { ('INCLUYE copiar evidencias y crear el ZIP (max. {0} MB por archivo)' -f $Script:BHSession.MaxPreservationSizeMB) }
     Write-Host (" [AUTO] Investigacion Completa [1 a 9]; {0}" -f $autoTag) -ForegroundColor Green
     Write-Host (" [PERFIL] Cambiar perfil de caso (actual: {0})" -f $Script:BHSession.CaseProfileName) -ForegroundColor White
     Write-Host " [RT] Radar en Tiempo Real (Procesos, Servicios, TCP y Blindaje)" -ForegroundColor Cyan
     Write-Host " [BLINDAR] Activar modo Solo Lectura (+R) y Contrasena en el equipo infectado" -ForegroundColor Magenta
-    Write-Host " [UPDATE] Descargar la ultima version oficial desde GitHub" -ForegroundColor Cyan
+
     Write-Host " [0]  Salir" -ForegroundColor Gray
     Write-Host "==============================================================================" -ForegroundColor Cyan
 }
@@ -438,8 +443,7 @@ function Invoke-BunnyHunterMenuOption {
     }
 
     $trimmed = $Selection.Trim().ToUpperInvariant()
-    if ($trimmed -in @('/UPDATE', '-UPDATE', '--UPDATE')) { $trimmed = 'UPDATE' }
-    $validOptions = @('0','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','RT','BLINDAR','AUTO','PERFIL','UPDATE')
+    $validOptions = @('0','1','2','3','4','5','6','7','8','9','10','11','12','13','14','15','16','17','RT','BLINDAR','AUTO','PERFIL')
 
     if ($validOptions -notcontains $trimmed) {
         $null = Write-BHError `
@@ -611,20 +615,20 @@ function Invoke-BunnyHunterMenuOption {
                     $null = Enable-BHTargetVmReadOnlyShield -ProjectRoot $Script:BHSession.ProjectRoot -InteractiveSetup
                 }
             }
-            'UPDATE' {
-                Write-BHAuditEntry -OptionSelected 'UPDATE' -Module 'main' -Function 'Invoke-BunnyHunterMenuOption' -ActionRequested 'Opcion [UPDATE] Actualizar BunnyHunter desde GitHub' -Status 'Started'
-                if (Get-Command -Name 'Invoke-BHSelfUpdate' -ErrorAction SilentlyContinue) {
-                    $updRes = Invoke-BHSelfUpdate -ProjectRoot $Script:BHSession.ProjectRoot -OfflineGuard:$Script:BHSession.UseSyntheticData
-                    $updStatus = if ($null -ne $updRes -and $updRes.Updated) { 'Updated' } else { 'AlreadyUpToDate' }
-                    Write-BHAuditEntry -OptionSelected 'UPDATE' -Module 'main' -Function 'Invoke-BunnyHunterMenuOption' -ActionRequested 'Opcion [UPDATE] Actualizar BunnyHunter desde GitHub' -Status 'Completed' -Result $updStatus
-                    if ($null -ne $updRes -and $updRes.Updated) {
-                        Write-Host "[i] Reinicie BunnyHunter para cargar la nueva version." -ForegroundColor Yellow
-                        $opSw.Stop()
-                        Complete-BHAuditSession
-                        return $false
-                    }
+            '16' {
+                Write-BHAuditEntry -OptionSelected '16' -Module 'main' -Function 'Invoke-BunnyHunterMenuOption' -ActionRequested 'Opcion [16] Antievasion, rootkits, autoborrado y bombas logicas' -Status 'Started'
+                if (Get-Command -Name 'Invoke-BHAntiEvasionAndRootkitInvestigation' -ErrorAction SilentlyContinue) {
+                    $null = Invoke-BHAntiEvasionAndRootkitInvestigation
                 } else {
-                    Write-Host "[i] Modulo 'updater' pendiente de carga." -ForegroundColor Yellow
+                    Write-Host "[i] Modulos 'evasion' y 'rootkit' pendientes de carga." -ForegroundColor Yellow
+                }
+            }
+            '17' {
+                Write-BHAuditEntry -OptionSelected '17' -Module 'main' -Function 'Invoke-BunnyHunterMenuOption' -ActionRequested 'Opcion [17] Recuperar archivos por ruta' -Status 'Started'
+                if (Get-Command -Name 'Invoke-BHFileRecoveryMenu' -ErrorAction SilentlyContinue) {
+                    Invoke-BHFileRecoveryMenu
+                } else {
+                    Write-Host "[i] Modulo 'recovery' pendiente de carga." -ForegroundColor Yellow
                 }
             }
             'AUTO' {
@@ -636,6 +640,7 @@ function Invoke-BunnyHunterMenuOption {
                     @{ Id = '4'; Name = 'Red TCP, Port-Hopping, Docker/IA local, Firewall y herramientas de paquetes (Scapy...)'; Cmd = 'Invoke-BHNetworkAndFirewallInvestigation' },
                     @{ Id = '5'; Name = 'Registro de Windows y Microsoft Defender'; Cmd = 'Invoke-BHRegistryAndDefenderInvestigation' },
                     @{ Id = '6'; Name = 'Archivos sospechosos, cabeceras PE, Timestomping y desofuscacion .cmd'; Cmd = 'Invoke-BHSuspiciousFilesAnalysis' },
+                    @{ Id = '16'; Name = 'Antievasion del escaneo, rootkits, autoborrado y bombas logicas'; Cmd = 'Invoke-BHAntiEvasionAndRootkitInvestigation' },
                     @{ Id = '7'; Name = 'Preservacion forense y empaquetado ZIP con SHA-256'; Cmd = 'Invoke-BHEvidencePreservation' },
                     @{ Id = '8'; Name = 'Correlacion multi-fuente y clasificacion de 63 categorias'; Cmd = 'Invoke-BHMalwareClassification' },
                     @{ Id = '9'; Name = 'Informe HTML (+R barrera de uso), boveda AES-256+HMAC y hashes SHA-256'; Cmd = 'New-BHHtmlReport' }
@@ -682,7 +687,7 @@ function Invoke-BunnyHunterMenuOption {
                         continue
                     }
                     if (Get-Command -Name 'Write-BHProgressWithEta' -ErrorAction SilentlyContinue) {
-                        Write-BHProgressWithEta -Activity 'BunnyHunter (DFIR Toolkit) - Investigacion Forense Completa' -CurrentStepName $st.Name -CurrentStepIndex $stepIdx -TotalSteps $autoSteps.Count -Stopwatch $opSw -DefaultTotalEstimateSeconds 155
+                        Write-BHProgressWithEta -Activity 'BunnyHunter (DFIR Toolkit) - Investigacion Forense Completa' -CurrentStepName $st.Name -CurrentStepIndex $stepIdx -TotalSteps $autoSteps.Count -Stopwatch $opSw -DefaultTotalEstimateSeconds 305
                     }
                     try {
                         $effReportPassword = if ($null -ne $ReportSecurePassword) { $ReportSecurePassword } elseif ($null -ne $Script:BHSession -and $null -ne $Script:BHSession.VaultPassword) { $Script:BHSession.VaultPassword } else { $null }
@@ -800,10 +805,11 @@ function Start-BunnyHunter {
         -MaxPreservationSizeMB $MaxPreservationSizeMB `
         -NoPreservation:$NoPreservation
 
+
     $keepRunning = $true
     while ($keepRunning) {
         Show-BunnyHunterMenu
-        $userChoice = Read-Host 'Seleccione una opcion [0-15, AUTO, RT, PERFIL]'
+        $userChoice = Read-Host 'Seleccione una opcion [0-17, AUTO, RT, PERFIL]'
         $keepRunning = Invoke-BunnyHunterMenuOption -Selection $userChoice
     }
 }

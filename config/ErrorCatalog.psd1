@@ -793,33 +793,152 @@
             Message  = 'No existen hallazgos previos para generar propuestas de respuesta, o aun no se ha ejecutado [7] Preservacion.'
             Action   = 'Ejecute primero los pasos de investigacion [1]-[7] antes de aplicar contencion [11] o remediacion [12].'
         }
-        'BH-1916' = @{
-            Category = 'Actualizacion y mantenimiento'
+        # =====================================================================
+        # BH-20xx: Antievasion del escaneo, rootkits, autoborrado y bombas logicas
+        # =====================================================================
+        'BH-2001' = @{
+            Category = 'Antievasion y rootkits'
             Severity = 'Error'
-            Title    = 'No se pudo conectar o descargar la actualizacion desde GitHub'
-            Message  = 'Fallo la consulta o descarga desde el repositorio oficial de GitHub, la URL no pertenece a un dominio permitido o se ejecuto con guardia offline.'
-            Action   = 'Compruebe la conexion HTTPS a github.com y api.github.com (TLS 1.2) y ejecute BunnyHunter.ps1 -Update o /update.'
+            Title    = 'Componente nativo no disponible'
+            Message  = 'No se pudo cargar src\native\BunnyHunterNative.cs (falta, cambio desde el arranque, PowerShell en modo restringido o fallo al compilar). Las comprobaciones de bajo nivel quedan NO VERIFICADO.'
+            Action   = 'Restaure el archivo desde una copia integra, compruebelo con docs\file_manifest.sha256 y ejecute BunnyHunter en una consola PowerShell normal (FullLanguage).'
         }
-        'BH-1917' = @{
-            Category = 'Actualizacion y mantenimiento'
-            Severity = 'Error'
-            Title    = 'Paquete ZIP de actualizacion invalido o inseguro'
-            Message  = 'El paquete descargado esta danado, incompleto, contiene rutas fuera de destino (ZipSlip) o incluye binarios compilados no permitidos.'
-            Action   = 'No aplique ese archivo; vuelva a descargar desde https://github.com/tokaiteio1993-1988/BunnyHunter.'
+        'BH-2002' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'Una comprobacion antievasion no se pudo completar'
+            Message  = 'Una de las fuentes del modulo antievasion fallo; el resto se reviso igualmente.'
+            Action   = 'Revise el detalle en audit\audit_log.txt; si es por permisos, repita como Administrador.'
         }
-        'BH-1918' = @{
-            Category = 'Actualizacion y mantenimiento'
-            Severity = 'Error'
-            Title    = 'Fallo la verificacion SHA-256 del paquete de actualizacion'
-            Message  = 'Un archivo del paquete descargado falta o su SHA-256 no coincide con docs\file_manifest.sha256.'
-            Action   = 'Descarte la descarga y repita la actualizacion o descargue manualmente desde GitHub.'
+        'BH-2003' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'Carpetas que no se pudieron abrir (punto ciego)'
+            Message  = 'Algunas carpetas no se pudieron abrir durante el recorrido; su contenido no se ha analizado (NO VERIFICADO).'
+            Action   = 'Repita como Administrador. Si un administrador tampoco puede abrirlas, el informe las lista como hallazgo CARPETA_INACCESIBLE.'
         }
-        'BH-1919' = @{
-            Category = 'Actualizacion y mantenimiento'
+        'BH-2004' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'Comprobacion de bajo nivel que necesita Administrador'
+            Message  = 'Los controladores cargados en el nucleo, el diario USN, la MFT en bruto, BAM, el registro de Seguridad o las tareas del Registro solo se pueden leer como Administrador.'
+            Action   = 'Abra PowerShell como Administrador y repita la opcion [16].'
+        }
+        'BH-2005' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'Una comprobacion de rootkits o bombas logicas no se pudo completar'
+            Message  = 'Una de las vistas cruzadas o fuentes del modulo de rootkits fallo; el resto se reviso igualmente.'
+            Action   = 'Revise el detalle en audit\audit_log.txt. Un fallo repetido en la misma fuente puede deberse a que algo la esta bloqueando.'
+        }
+        'BH-2006' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'No se pudo leer el diario USN'
+            Message  = 'No se pudieron leer los borrados del diario de cambios del volumen (diario desactivado, borrado o sin permisos).'
+            Action   = 'Ejecute como Administrador. Si el diario no existe en un equipo en uso, alguien pudo borrarlo: anotelo en el informe.'
+        }
+        'BH-2007' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'Fallo en la lectura NTFS en bruto de la vista cruzada'
+            Message  = 'No se pudo leer la MFT del volumen para comparar con la API (volumen no NTFS, BitLocker bloqueado, error de lectura o registro danado).'
+            Action   = 'Compruebe que el volumen es NTFS y esta desbloqueado. La comparacion de archivos queda NO VERIFICADO.'
+        }
+        'BH-2008' = @{
+            Category = 'Antievasion y rootkits'
+            Severity = 'Warning'
+            Title    = 'Recorrido parcial por limite de tiempo o de elementos'
+            Message  = 'Una zona tenia mas archivos de los que caben en el limite configurado y se reviso solo en parte.'
+            Action   = 'Suba MaxEntriesPerRoot o los segundos de Limits en config\EvasionSignatures.psd1 y repita la opcion [16].'
+        }
+        'BH-2009' = @{
+            Category = 'Antievasion y rootkits'
             Severity = 'Error'
-            Title    = 'No se pudo aplicar la actualizacion en disco'
-            Message  = 'Fallo la copia de uno o mas archivos al reemplazar la instalacion local; se revirtieron los cambios desde la copia de seguridad.'
-            Action   = 'Cierre otras consolas de BunnyHunter o editores abiertos en la carpeta del proyecto y reintente.'
+            Title    = 'Catalogo config\EvasionSignatures.psd1 ausente o invalido'
+            Message  = 'No se pudo cargar el catalogo de reglas de los modulos antievasion y de rootkits.'
+            Action   = 'Restaure config\EvasionSignatures.psd1 desde una copia integra y compruebe su hash con docs\file_manifest.sha256.'
+        }
+
+        # =====================================================================
+        # BH-21xx: Recuperacion de archivos por ruta
+        # =====================================================================
+        'BH-2101' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Error'
+            Title    = 'Ruta de recuperacion vacia o no valida'
+            Message  = 'La ruta indicada no es absoluta (por ejemplo C:\Users\usuario\Documents\documento.txt o \\servidor\recurso\archivo).'
+            Action   = 'Escriba la ruta completa, con la letra de unidad. Para un flujo alternativo use archivo:flujo.'
+        }
+        'BH-2102' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Error'
+            Title    = 'Archivo no encontrado por ningun metodo'
+            Message  = 'Ni la API, ni la MFT en bruto (incluidos registros borrados), ni las copias sombra, ni la Papelera tienen ese archivo.'
+            Action   = 'Revise la ruta (mayusculas, caracteres invisibles). Si se borro hace tiempo, su registro MFT pudo reutilizarse: pruebe con una herramienta de tallado sobre una imagen del disco.'
+        }
+        'BH-2103' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Warning'
+            Title    = 'Un metodo de recuperacion fallo; se prueba el siguiente'
+            Message  = 'La copia por un metodo (API, copia de seguridad o copia sombra) no fue posible por bloqueo, permisos u otro error.'
+            Action   = 'No hace falta hacer nada: BunnyHunter prueba el siguiente metodo. El detalle de cada intento queda en recuperacion.json.'
+        }
+        'BH-2104' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Warning'
+            Title    = 'Lectura NTFS en bruto no disponible'
+            Message  = 'No se puede leer el volumen en bruto: falta Administrador, el componente nativo o la ruta es de red o sin letra de unidad.'
+            Action   = 'Para archivos bloqueados, ocultos o borrados, ejecute como Administrador sobre una ruta local con letra de unidad.'
+        }
+        'BH-2105' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Error'
+            Title    = 'Error en la lectura NTFS en bruto'
+            Message  = 'La lectura de la MFT o de los datos del archivo fallo (volumen no NTFS, registro danado, extensiones no validas o error de disco).'
+            Action   = 'Compruebe que el volumen es NTFS y no tiene errores de lectura; si el disco falla, haga primero una imagen forense.'
+        }
+        'BH-2106' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Warning'
+            Title    = 'Copia recuperada pero NO VERIFICADA'
+            Message  = 'El archivo estaba borrado (sus datos pueden estar sobrescritos), cifrado con EFS, comprimido por WOF, o la lectura API y la MFT no coinciden.'
+            Action   = 'Lea las notas de recuperacion.json antes de usar la copia. Si la API y la MFT no coinciden, compare las dos copias: puede haber un rootkit falseando lecturas.'
+        }
+        'BH-2107' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Error'
+            Title    = 'El archivo escrito no coincide con lo leido'
+            Message  = 'El SHA-256 del archivo guardado en el destino no es el de los bytes leidos del origen.'
+            Action   = 'No use esa copia (queda marcada como .HASH_DISTINTO). Revise el disco de destino y repita la recuperacion en otro.'
+        }
+        'BH-2108' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Error'
+            Title    = 'Espacio insuficiente en el destino'
+            Message  = 'La carpeta de destino no tiene espacio para la copia y su verificacion.'
+            Action   = 'Elija otro destino con al menos el doble del tamano del archivo libre.'
+        }
+        'BH-2109' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Warning'
+            Title    = 'Archivo borrado y destino en el mismo disco'
+            Message  = 'Escribir la copia en el mismo volumen podria sobrescribir los datos del archivo borrado que se quiere recuperar, asi que no se ha escrito.'
+            Action   = 'Repita la recuperacion con la carpeta de destino en otro disco (por ejemplo, una memoria USB).'
+        }
+        'BH-2110' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Warning'
+            Title    = 'La ruta es una carpeta'
+            Message  = 'Se indico una carpeta sin confirmar que se quieren recuperar todos sus archivos.'
+            Action   = 'En el menu escriba SI cuando lo pida; por linea de comandos -RecoverPath ya recorre carpetas.'
+        }
+        'BH-2111' = @{
+            Category = 'Recuperacion de archivos'
+            Severity = 'Warning'
+            Title    = 'No se pudieron escribir los metadatos de la recuperacion'
+            Message  = 'La copia se hizo, pero fallo la escritura de recuperacion.json, del testigo SHA-256 o el atributo de solo lectura.'
+            Action   = 'Anote a mano el SHA-256 que muestra la consola y revise permisos y espacio del destino.'
         }
     }
 }

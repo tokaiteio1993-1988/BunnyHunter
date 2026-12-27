@@ -10,6 +10,33 @@ Set-StrictMode -Version Latest
     y posibles alteraciones persistentes de configuracion. Nunca desactiva ni modifica Defender.
 #>
 
+function Get-BHDefenderExclusionRisk {
+    <#
+    .SYNOPSIS
+        Explica por que una exclusion de Defender es peligrosa. Cadena vacia si no se reconoce ningun motivo.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Type,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Value
+    )
+
+    $val = [System.Environment]::ExpandEnvironmentVariables($Value.Trim().Trim('"'))
+    if ($Type -eq 'ExclusionExtension') {
+        if ($val.TrimStart('*').TrimStart('.') -imatch '^(exe|dll|sys|scr|com|cmd|bat|ps1|psm1|vbs|vbe|js|jse|wsf|hta|lnk|msi|jar|\*)$') { return 'Defender no mira ningun archivo ejecutable o script de esa extension, este donde este.' }
+        return ''
+    }
+    if ($Type -eq 'ExclusionPath' -and $val -imatch '^(\*|[A-Z]:\\?\*?|[A-Z]:\\(Windows|Windows\\System32|Users|ProgramData|Program Files|Program Files \(x86\))\\?\*?)$') { return 'Deja sin analizar una unidad entera o una carpeta principal de Windows.' }
+    if ($Type -in @('ExclusionPath', 'ExclusionProcess')) {
+        if (($val -split '[\\/]')[-1] -imatch '^(powershell|pwsh|cmd|wscript|cscript|mshta|rundll32|regsvr32|msbuild|installutil|explorer|svchost)(\.exe)?$') { return 'Excluye un programa de Windows que el malware usa para ejecutar su codigo.' }
+        if ($val -match $Script:BHUserWritablePathRegex) { return 'Esta en una carpeta donde cualquier programa puede escribir sin ser administrador.' }
+    }
+    return ''
+}
+
 function Get-BHDefenderState {
     [CmdletBinding()]
     param()
@@ -96,6 +123,8 @@ function Get-BHDefenderState {
             $null = Write-BHError -Code 'BH-1010' -Context 'Get-MpComputerStatus' -SilentConsole -AuditModule 'defender' -TargetArtifact 'Defender:MpComputerStatus' -RecordIncompleteCoverage
         }
 
+        $mpPref = $null
+        $defExclAdminWarned = $false
         if (Get-Command -Name 'Get-MpPreference' -ErrorAction SilentlyContinue) {
             $mpPref = try {
                 Get-MpPreference -ErrorAction Stop
@@ -104,12 +133,12 @@ function Get-BHDefenderState {
                 $null = Write-BHError -Code 'BH-1504' -AutoResolveCode -Domain 'Defender' -Context 'Defender:MpPreference' -ErrorObject $_ -SilentConsole -AuditModule 'defender' -TargetArtifact 'Defender:MpPreference' -RecordIncompleteCoverage
                 $null
             }
-            $defExclAdminWarned = $false
             if ($null -ne $mpPref) {
                 $exclDefs = @(
                     @{ Prop = 'ExclusionPath';      Note = 'Exclusion de ruta activa; verificar si fue creada por el administrador o mediante alteracion no autorizada.' },
                     @{ Prop = 'ExclusionProcess';   Note = 'Exclusion de proceso activa.' },
-                    @{ Prop = 'ExclusionExtension'; Note = 'Exclusion de extension activa.' }
+                    @{ Prop = 'ExclusionExtension'; Note = 'Exclusion de extension activa.' },
+                    @{ Prop = 'ExclusionIpAddress'; Note = 'Exclusion de direccion IP activa.' }
                 )
                 foreach ($ed in $exclDefs) {
                     if ($mpPref.PSObject.Properties.Match($ed.Prop).Count -eq 0) { continue }
@@ -138,6 +167,41 @@ function Get-BHDefenderState {
         }
         else {
             $null = Write-BHError -Code 'BH-1010' -Context 'Get-MpPreference' -SilentConsole -AuditModule 'defender' -TargetArtifact 'Defender:MpPreference' -RecordIncompleteCoverage
+        }
+
+        # Segunda fuente: el Registro. Una exclusion que esta en el Registro pero que Defender no devuelve
+        # delata una respuesta manipulada, y es la unica fuente si Get-MpPreference falla.
+        $exclSeen = @{}
+        foreach ($known in $exclusionsList) { $exclSeen[("{0}|{1}" -f $known.ExclusionType, $known.ExclusionValue).ToLowerInvariant()] = $true }
+        $cmdletAnswered = ($null -ne $mpPref -and -not $defExclAdminWarned)
+        $exclSubkeys = @{ 'Paths' = 'ExclusionPath'; 'Processes' = 'ExclusionProcess'; 'Extensions' = 'ExclusionExtension'; 'IpAddresses' = 'ExclusionIpAddress' }
+        foreach ($exclRoot in @('HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions', 'HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Exclusions')) {
+            foreach ($subName in $exclSubkeys.Keys) {
+                $exclKey = ("{0}\{1}" -f $exclRoot, $subName)
+                if (-not (Test-BHPath -LiteralPath $exclKey)) { continue }
+                try {
+                    foreach ($regName in @((Get-Item -LiteralPath $exclKey -ErrorAction Stop).GetValueNames())) {
+                        if ([string]::IsNullOrWhiteSpace($regName)) { continue }
+                        $seenKey = ("{0}|{1}" -f $exclSubkeys[$subName], $regName).ToLowerInvariant()
+                        if ($exclSeen.ContainsKey($seenKey)) { continue }
+                        $exclSeen[$seenKey] = $true
+                        $regNote = if ($cmdletAnswered) { 'ALERTA: esta en el Registro pero Defender no la muestra; puede ser una exclusion oculta o una directiva que no se aplica. Revisar a mano.' } else { 'Exclusion leida del Registro; Defender no dio su lista.' }
+                        $exclusionsList.Add([PSCustomObject]@{
+                            ExclusionType  = $exclSubkeys[$subName]
+                            ExclusionValue = [string]$regName
+                            Source         = ("Registro: {0}" -f $exclKey)
+                            AnalyticalNote = $regNote
+                        })
+                    }
+                }
+                catch {
+                    $null = Write-BHError -Code 'BH-1408' -AutoResolveCode -Domain 'Registry' -Context $exclKey -ErrorObject $_ -SilentConsole -AuditModule 'defender' -TargetArtifact $exclKey -RecordIncompleteCoverage
+                }
+            }
+        }
+        foreach ($exItem in $exclusionsList) {
+            $risk = Get-BHDefenderExclusionRisk -Type $exItem.ExclusionType -Value $exItem.ExclusionValue
+            if ($risk) { $exItem.AnalyticalNote = ("SOSPECHOSA: {0} {1}" -f $risk, $exItem.AnalyticalNote) }
         }
 
         if (Get-Command -Name 'Get-MpThreatDetection' -ErrorAction SilentlyContinue) {

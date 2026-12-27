@@ -157,8 +157,8 @@ Test-Case 'Redaccion: clave de navegador' {
     Assert-Contains $r '[OCULTO]'
 }
 Test-Case 'Redaccion: contrasenas, correos y tarjetas' {
-    $r = Invoke-BHRedaction -Text 'app.exe -p Secreta99 /pass:Clave88 password=Otra77 ana@ejemplo.com 4111 1111 1111 1111'
-    foreach ($x in @('Secreta99', 'Clave88', 'Otra77', 'ana@ejemplo.com', '4111 1111')) { Assert-True (-not $r.Contains($x)) ("sigue visible {0}: {1}" -f $x, $r) }
+    $r = Invoke-BHRedaction -Text 'app.exe -p Secreta99 /pass:Clave88 password=Otra77 user1@ejemplo.com 4111 1111 1111 1111'
+    foreach ($x in @('Secreta99', 'Clave88', 'Otra77', 'user1@ejemplo.com', '4111 1111')) { Assert-True (-not $r.Contains($x)) ("sigue visible {0}: {1}" -f $x, $r) }
 }
 Test-Case 'Redaccion: no toca puertos, hashes ni fechas; marca los tokens como IoC' {
     $h = 'A' * 32 + '0123456789ABCDEF' * 2
@@ -459,141 +459,108 @@ Test-Case 'Patrones de desofuscacion externos: carga, deteccion y reduccion AMSI
     }
 }
 
-# ------------------------------------------------------------------ Actualizador oficial desde GitHub (tests offline)
-function New-TestUpdateZip {
-    param(
-        [string]$ZipPath,
-        [System.Collections.IDictionary]$Entries
+# ------------------------------------------------------------------ Antievasion, rootkits, autoborrado y bombas logicas
+Test-Case 'Antievasion y rootkits (sintetico): hallazgos y senales que llegan a la clasificacion' {
+    New-TestSession -Json 'MockSystemState.json' -NoPreservation
+    $ev = @(Get-BHScanEvasionFindings)
+    $rk = @(Get-BHRootkitAndLogicBombFindings)
+    Assert-True ($ev.Count -eq 3) ("hallazgos antievasion: {0}" -f $ev.Count)
+    Assert-True ($rk.Count -eq 4) ("hallazgos rootkit: {0}" -f $rk.Count)
+    $sig = Get-BHObservedSignals
+    foreach ($code in @('SIG_SCAN_EVASION', 'SIG_ANTI_ANALYSIS', 'SIG_ROOTKIT_HIDING', 'SIG_SELF_DELETE_TRACES', 'SIG_ANTI_FORENSICS', 'SIG_LOGIC_BOMB')) {
+        Assert-True $sig.ContainsKey($code) ("falta la senal {0}" -f $code)
+        Assert-True ([bool]$sig[$code].IsStrong) ("{0} deberia ser fuerte (hallazgo de gravedad Alta)" -f $code)
+    }
+    $null = Invoke-BHMalwareClassification
+    $cats = @($Script:BHSession.ClassificationResults | Where-Object { $_.CategoryName -in @('Rootkit', 'Logic Bomb') -and [int]$_.CompatibilityScore -gt 0 })
+    Assert-True ($cats.Count -eq 2) 'Rootkit y Logic Bomb deberian puntuar con estas senales'
+    $csv = Join-Path $Script:BHSession.AcquisitionDir '21_RootkitLogicBomb.csv'
+    Assert-True (Test-Path -LiteralPath $csv) 'no se exporto 21_RootkitLogicBomb.csv'
+}
+
+Test-Case 'Antievasion y rootkits (sintetico limpio): sin hallazgos ni senales' {
+    New-TestSession -Json 'MockSystemState_Clean.json' -NoPreservation
+    Assert-True (@(Get-BHScanEvasionFindings).Count -eq 0) 'el escenario limpio no deberia tener hallazgos antievasion'
+    Assert-True (@(Get-BHRootkitAndLogicBombFindings).Count -eq 0) 'el escenario limpio no deberia tener hallazgos de rootkit'
+    $sig = Get-BHObservedSignals
+    foreach ($code in @('SIG_SCAN_EVASION', 'SIG_ROOTKIT_HIDING', 'SIG_LOGIC_BOMB')) { Assert-True (-not $sig.ContainsKey($code)) ("senal inesperada {0}" -f $code) }
+}
+
+Test-Case 'Firmas nuevas: bomba logica, antianalisis, antiforense y ADS (y sin falsos positivos basicos)' {
+    $cases = @(
+        @{ Text = 'if "%date:~6,4%"=="2027" del /q /s C:\Users\*'; Code = 'LOGIC_BOMB' }
+        @{ Text = 'if ((Get-Date).Month -eq 3) { Start-Process x.exe }'; Code = 'LOGIC_BOMB' }
+        @{ Text = 'schtasks /create /tn x /tr c:\a.cmd /sc once /sd 03/01/2027 /st 03:00'; Code = 'LOGIC_BOMB' }
+        @{ Text = 'if (Get-Process procmon -ErrorAction SilentlyContinue) { exit }'; Code = 'ANTI_ANALYSIS' }
+        @{ Text = 'fsutil usn deletejournal /d C:'; Code = 'ANTI_FORENSICS' }
+        @{ Text = '(Get-Item a.exe).CreationTime = "01/01/2015"'; Code = 'ANTI_FORENSICS' }
+        @{ Text = 'type carga.exe > C:\Users\Public\notas.txt:oculto.exe'; Code = 'ADS_HIDING' }
+        @{ Text = 'Set-Content -Path .\doc.txt -Stream secreto -Value $x'; Code = 'ADS_HIDING' }
     )
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
-    $zip = [System.IO.Compression.ZipFile]::Open($ZipPath, [System.IO.Compression.ZipArchiveMode]::Create)
-    try {
-        foreach ($entryName in $Entries.Keys) {
-            $e = $zip.CreateEntry($entryName)
-            $sw = New-Object System.IO.StreamWriter($e.Open(), [System.Text.Encoding]::ASCII)
-            try { $sw.Write([string]$Entries[$entryName]) } finally { $sw.Dispose() }
-        }
+    foreach ($c in $cases) {
+        $hits = Get-BHScriptBehaviors -Text $c.Text
+        Assert-True (@($hits | Where-Object { $_.Code -eq $c.Code }).Count -ge 1) ("no detecto {0} en: {1}" -f $c.Code, $c.Text)
     }
-    finally {
-        $zip.Dispose()
+    foreach ($benign in @('Write-Host (Get-Date -Format yyyy-MM-dd)', 'Invoke-RestMethod http://intranet.local:8080/api', 'copy informe.docx D:\copias\')) {
+        $hits = Get-BHScriptBehaviors -Text $benign
+        Assert-True (@($hits | Where-Object { $_.Code -in @('LOGIC_BOMB', 'ADS_HIDING', 'ANTI_FORENSICS') }).Count -eq 0) ("falso positivo en: {0}" -f $benign)
     }
 }
 
-Test-Case 'Actualizador: validacion de URLs permitidas y guardia offline' {
-    Assert-True (Test-BHAllowedUpdateUrl -Url 'https://github.com/tokaiteio1993-1988/BunnyHunter/archive/refs/heads/main.zip') 'URL GitHub valida rechazada'
-    Assert-True (Test-BHAllowedUpdateUrl -Url 'https://api.github.com/repos/tokaiteio1993-1988/BunnyHunter/releases/latest') 'URL API GitHub valida rechazada'
-    Assert-True (-not (Test-BHAllowedUpdateUrl -Url 'http://github.com/tokaiteio1993-1988/BunnyHunter')) 'HTTP sin TLS deberia rechazarse'
-    Assert-True (-not (Test-BHAllowedUpdateUrl -Url 'https://evil.example.com/BunnyHunter.zip')) 'dominio externo deberia rechazarse'
-
-    $errMsg = ''
-    try { $null = Invoke-BHSelfUpdate -ProjectRoot $TestProjectRoot -OfflineGuard } catch { $errMsg = $_.Exception.Message }
-    Assert-Contains $errMsg '[BH-1916]'
+Test-Case 'Utilidades antievasion: caracteres invisibles, imitaciones y rutas del nucleo' {
+    $rtlo = 'factura' + [char]0x202E + 'fdp.exe'
+    Assert-Contains (ConvertTo-BHPrintablePath $rtlo) '<U+202E>'
+    Assert-True ((Get-BHEditDistance -A 'svch0st.exe' -B 'svchost.exe') -eq 1) 'distancia svch0st'
+    Assert-True ((Get-BHEditDistance -A 'explorer.exe' -B 'explorer.exe') -eq 0) 'distancia identica'
+    Assert-True ((ConvertFrom-BHKernelPath -RawPath '\??\C:\drv\x.sys' -DeviceMap @{}) -eq 'C:\drv\x.sys') 'ruta \??\'
+    Assert-True ((ConvertFrom-BHKernelPath -RawPath '\Device\HarddiskVolume9\a\b.exe' -DeviceMap @{ '\Device\HarddiskVolume9' = 'Z:' }) -eq 'Z:\a\b.exe') 'ruta de dispositivo'
+    Assert-True ((Get-BHFileExtensionSafe -Name 'svc.exe. ') -eq '.exe') 'extension con punto final'
+    $cat = Import-PowerShellDataFile -LiteralPath (Join-Path $TestProjectRoot 'config\EvasionSignatures.psd1')
+    Assert-True ([regex]::IsMatch('nul.txt', $cat.ReservedNameRegex)) 'nombre reservado'
+    Assert-True ([regex]::IsMatch('factura.pdf.exe', $cat.DoubleExtensionRegex)) 'doble extension'
+    Assert-True ([regex]::IsMatch('Zone.Identifier', $cat.BenignStreamRegex)) 'Zone.Identifier es benigno'
+    Assert-True (-not [regex]::IsMatch('carga.exe', $cat.BenignStreamRegex)) 'carga.exe no es benigno'
 }
 
-Test-Case 'Actualizador: aplica paquete local valido, verifica SHA-256 y conserva output y .git' {
-    $fakeApp = Join-Path $TestWorkDir 'fake_app'
-    $null = New-Item -Path (Join-Path $fakeApp 'config') -ItemType Directory -Force
-    $null = New-Item -Path (Join-Path $fakeApp 'src\core') -ItemType Directory -Force
-    $null = New-Item -Path (Join-Path $fakeApp 'output') -ItemType Directory -Force
-    $null = New-Item -Path (Join-Path $fakeApp '.git') -ItemType Directory -Force
-
-    [System.IO.File]::WriteAllText((Join-Path $fakeApp 'BunnyHunter.ps1'), '# old entry', [System.Text.Encoding]::ASCII)
-    [System.IO.File]::WriteAllText((Join-Path $fakeApp 'config\BunnyHunter.Config.psd1'), "@{ Version = '1.0.0' }", [System.Text.Encoding]::ASCII)
-    [System.IO.File]::WriteAllText((Join-Path $fakeApp 'src\core\Main.ps1'), '# old main', [System.Text.Encoding]::ASCII)
-    [System.IO.File]::WriteAllText((Join-Path $fakeApp 'output\evidencia.txt'), 'NO TOCAR OUTPUT', [System.Text.Encoding]::ASCII)
-    [System.IO.File]::WriteAllText((Join-Path $fakeApp '.git\HEAD'), 'ref: refs/heads/main', [System.Text.Encoding]::ASCII)
-    (Get-Item -LiteralPath (Join-Path $fakeApp 'BunnyHunter.ps1') -Force).IsReadOnly = $true
-
-    $newEntry = '# new entry v1.1.0'
-    $newCfg   = "@{ Version = '1.1.0' }"
-    $newMain  = '# new main v1.1.0'
-
-    $sha = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $hEntry = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($newEntry)))).Replace('-', '').ToUpperInvariant()
-        $hCfg   = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($newCfg)))).Replace('-', '').ToUpperInvariant()
-        $hMain  = ([System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($newMain)))).Replace('-', '').ToUpperInvariant()
+Test-Case 'Componente nativo: ASCII, compila solo si su hash coincide con la linea base' {
+    $cs = (Get-Item -LiteralPath (Join-Path $TestProjectRoot 'src\native\BunnyHunterNative.cs')).FullName
+    $bytes = [System.IO.File]::ReadAllBytes($cs)
+    Assert-True (@($bytes | Where-Object { $_ -gt 127 }).Count -eq 0) 'el .cs debe ser ASCII'
+    if (-not ('BunnyHunter.Native.NtfsReader' -as [type])) {
+        $Script:BHPreloadHashBaseline[$cs] = ('0' * 64)
+        $Script:BHNativeState = $null
+        Assert-True (-not (Import-BHNative)) 'no deberia compilar un .cs cuyo hash no coincide con la linea base'
+        $null = $Script:BHPreloadHashBaseline.Remove($cs)
+        $Script:BHNativeState = $null
     }
-    finally { $sha.Dispose() }
-
-    $manifestText = "{0}  BunnyHunter.ps1`r`n{1}  config/BunnyHunter.Config.psd1`r`n{2}  src/core/Main.ps1`r`n" -f $hEntry, $hCfg, $hMain
-    $zipOk = Join-Path $TestWorkDir 'update_ok.zip'
-    New-TestUpdateZip -ZipPath $zipOk -Entries @{
-        'BunnyHunter-main/BunnyHunter.ps1'               = $newEntry
-        'BunnyHunter-main/config/BunnyHunter.Config.psd1'= $newCfg
-        'BunnyHunter-main/src/core/Main.ps1'             = $newMain
-        'BunnyHunter-main/docs/file_manifest.sha256'     = $manifestText
-    }
-
-    $res = Invoke-BHSelfUpdate -ProjectRoot $fakeApp -LocalPackagePath $zipOk
-    Assert-True ($res.Updated -eq $true) 'deberia haberse actualizado'
-    Assert-True ($res.RemoteVersion -eq '1.1.0') ("version remota inesperada: {0}" -f $res.RemoteVersion)
-    Assert-True ($res.VerifiedManifestFiles -eq 3) ("archivos verificados esperados 3, obtenidos {0}" -f $res.VerifiedManifestFiles)
-    Assert-True ([System.IO.File]::ReadAllText((Join-Path $fakeApp 'BunnyHunter.ps1')) -eq $newEntry) 'BunnyHunter.ps1 no actualizado'
-    Assert-True ([System.IO.File]::ReadAllText((Join-Path $fakeApp 'output\evidencia.txt')) -eq 'NO TOCAR OUTPUT') 'output fue alterado'
-    Assert-True ([System.IO.File]::ReadAllText((Join-Path $fakeApp '.git\HEAD')) -eq 'ref: refs/heads/main') '.git fue alterado'
-
-    $res2 = Invoke-BHSelfUpdate -ProjectRoot $fakeApp -LocalPackagePath $zipOk
-    Assert-True ($res2.AlreadyUpToDate -eq $true -and $res2.Updated -eq $false) 'segunda pasada deberia indicar ya actualizado'
+    Assert-True (Import-BHNative) ("no compilo el componente nativo: {0}" -f $Script:BHNativeState.Reason)
+    Assert-True ([BunnyHunter.Native.PathTools]::ToExtended('C:\a') -eq '\\?\C:\a') 'prefijo extendido'
+    Assert-True ([BunnyHunter.Native.PathTools]::FromExtended('\\?\UNC\srv\x') -eq '\\srv\x') 'prefijo UNC'
 }
 
-Test-Case 'Actualizador: rechaza ZipSlip, binarios compilados y manifiesto SHA-256 alterado' {
-    $fakeApp = Join-Path $TestWorkDir 'fake_app_sec'
-    $null = New-Item -Path $fakeApp -ItemType Directory -Force
-    [System.IO.File]::WriteAllText((Join-Path $fakeApp 'BunnyHunter.ps1'), '# intacto', [System.Text.Encoding]::ASCII)
-
-    $zipSlip = Join-Path $TestWorkDir 'zipslip.zip'
-    New-TestUpdateZip -ZipPath $zipSlip -Entries @{
-        '../escape.ps1'                                  = '# escape'
-        'BunnyHunter-main/BunnyHunter.ps1'               = '# nuevo'
-        'BunnyHunter-main/config/BunnyHunter.Config.psd1'= "@{ Version = '1.0.0' }"
-        'BunnyHunter-main/src/core/Main.ps1'             = '# main'
+Test-Case 'Recuperacion (solo lectura estatica del codigo): nunca escribe ni borra el origen' {
+    # No se ejecuta ninguna funcion de recuperacion: se revisa el texto del modulo
+    $src = [System.IO.File]::ReadAllText((Join-Path $TestProjectRoot 'src\modules\Recovery.ps1'))
+    foreach ($tok in @('Remove-Item -LiteralPath $src', 'Remove-Item -LiteralPath $basePath', 'Set-Content', 'Clear-Content', '[System.IO.File]::Delete', 'Move-Item -LiteralPath $src', 'Move-Item -LiteralPath $basePath')) {
+        Assert-True (-not $src.Contains($tok)) ("Recovery.ps1 no debe modificar el origen ({0})" -f $tok)
     }
-    $errSlip = ''
-    try { $null = Invoke-BHSelfUpdate -ProjectRoot $fakeApp -LocalPackagePath $zipSlip } catch { $errSlip = $_.Exception.Message }
-    Assert-Contains $errSlip '[BH-1917]'
-
-    $zipExe = Join-Path $TestWorkDir 'zipexe.zip'
-    New-TestUpdateZip -ZipPath $zipExe -Entries @{
-        'BunnyHunter-main/BunnyHunter.ps1'               = '# nuevo'
-        'BunnyHunter-main/config/BunnyHunter.Config.psd1'= "@{ Version = '1.0.0' }"
-        'BunnyHunter-main/src/core/Main.ps1'             = '# main'
-        'BunnyHunter-main/tool.exe'                      = 'MZ'
-    }
-    $errExe = ''
-    try { $null = Invoke-BHSelfUpdate -ProjectRoot $fakeApp -LocalPackagePath $zipExe } catch { $errExe = $_.Exception.Message }
-    Assert-Contains $errExe '[BH-1917]'
-
-    $zipBadHash = Join-Path $TestWorkDir 'badhash.zip'
-    New-TestUpdateZip -ZipPath $zipBadHash -Entries @{
-        'BunnyHunter-main/BunnyHunter.ps1'               = '# alterado'
-        'BunnyHunter-main/config/BunnyHunter.Config.psd1'= "@{ Version = '1.0.0' }"
-        'BunnyHunter-main/src/core/Main.ps1'             = '# main'
-        'BunnyHunter-main/docs/file_manifest.sha256'     = ("{0}  BunnyHunter.ps1`r`n" -f ('0' * 64))
-    }
-    $errHash = ''
-    try { $null = Invoke-BHSelfUpdate -ProjectRoot $fakeApp -LocalPackagePath $zipBadHash } catch { $errHash = $_.Exception.Message }
-    Assert-Contains $errHash '[BH-1918]'
-    Assert-True ([System.IO.File]::ReadAllText((Join-Path $fakeApp 'BunnyHunter.ps1')) -eq '# intacto') 'archivo local no debio cambiar'
+    Assert-Contains $src '.bhbloqueado'
+    Assert-Contains $src 'BH-2109'
 }
 
-Test-Case 'Actualizador: CLI acepta -Update y /update sin error de parametros' {
-    $entry = Join-Path $TestProjectRoot 'BunnyHunter.ps1'
-    foreach ($flag in @('-Update', '/update')) {
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = 'powershell.exe'
-        $psi.Arguments = ("-NoProfile -ExecutionPolicy Bypass -File `"{0}`" {1} -UseSyntheticData" -f $entry, $flag)
-        $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
-        $psi.UseShellExecute = $false
-        $psi.CreateNoWindow = $true
-        $p = [System.Diagnostics.Process]::Start($psi)
-        $stdout = $p.StandardOutput.ReadToEnd()
-        $stderr = $p.StandardError.ReadToEnd()
-        $p.WaitForExit()
-        $combined = $stdout + "`n" + $stderr
-        Assert-Contains $combined '[BH-1916]'
-        Assert-True ($combined -notmatch 'ParameterBindingException') ("error de enlace con {0}: {1}" -f $flag, $combined)
+Test-Case 'Winlogon: detecta lo anadido detras de explorer.exe y no marca el valor normal' {
+    foreach ($ok in @('explorer.exe', "$env:SystemRoot\explorer.exe", '%SystemRoot%\explorer.exe')) { Assert-True (@(Get-BHWinlogonExtraPrograms -Name 'Shell' -Value $ok).Count -eq 0) ("falso positivo: {0}" -f $ok) }
+    Assert-True (@(Get-BHWinlogonExtraPrograms -Name 'Userinit' -Value "$env:SystemRoot\system32\userinit.exe,").Count -eq 0) 'falso positivo en Userinit'
+    $x = @(Get-BHWinlogonExtraPrograms -Name 'Shell' -Value 'explorer.exe, C:\ProgramData\malo.exe')
+    Assert-True ($x.Count -eq 1 -and $x[0] -eq 'C:\ProgramData\malo.exe') ("resultado: {0}" -f ($x -join ' | '))
+    Assert-True (@(Get-BHWinlogonExtraPrograms -Name 'Shell' -Value 'C:\Users\Public\explorer.exe').Count -eq 1) 'explorer.exe fuera de Windows debe marcarse'
+}
+
+Test-Case 'Exclusiones de Defender: distingue las peligrosas de las corrientes' {
+    foreach ($bad in @(@('ExclusionPath', 'C:\'), @('ExclusionPath', 'C:\Windows'), @('ExclusionProcess', 'powershell.exe'), @('ExclusionExtension', '.exe'), @('ExclusionExtension', 'ps1'))) {
+        Assert-True ([bool](Get-BHDefenderExclusionRisk -Type $bad[0] -Value $bad[1])) ("no marcada: {0} {1}" -f $bad[0], $bad[1])
+    }
+    foreach ($good in @(@('ExclusionPath', 'D:\Bases de datos\SQL'), @('ExclusionExtension', '.mdf'))) {
+        Assert-True (-not (Get-BHDefenderExclusionRisk -Type $good[0] -Value $good[1])) ("falso positivo: {0} {1}" -f $good[0], $good[1])
     }
 }

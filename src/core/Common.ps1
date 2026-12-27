@@ -1226,7 +1226,7 @@ function Invoke-BHSelfDefenseAndAntiTamper {
         }
 
         # 4. Verificacion de baseline SHA-256 (calculado antes de cargar modulos), firma Authenticode y hashes de referencia externos
-        $ownScripts = @(Microsoft.PowerShell.Management\Get-ChildItem -Path $ProjectRoot -Include '*.ps1','*.psd1' -File -Recurse -Force -ErrorAction Stop | Where-Object { $_.FullName -notmatch '\\output(\\|$)' })
+        $ownScripts = @(Microsoft.PowerShell.Management\Get-ChildItem -Path $ProjectRoot -Include '*.ps1','*.psd1','*.cs' -File -Recurse -Force -ErrorAction Stop | Where-Object { $_.FullName -notmatch '\\output(\\|$)' })
         $verifiedCount = 0
         $signedCount   = 0
         $validSigCount = 0
@@ -1256,7 +1256,7 @@ function Invoke-BHSelfDefenseAndAntiTamper {
                 }
 
                 $sigInfo = Get-BHFileSignatureInfo -FilePath $os.FullName
-                if ($sigInfo.Status -ne 'NotSigned' -and $sigInfo.Status -ne 'FileNotFound') {
+                if ($sigInfo.Status -notin @('NotSigned', 'FileNotFound', 'NotSupportedFileFormat')) {
                     $signedCount++
                     if ($sigInfo.Status -eq 'Valid') {
                         $validSigCount++
@@ -1775,7 +1775,7 @@ function Enable-BHTargetVmReadOnlyShield {
                 $null = Write-BHError -Code 'BH-1801' -Context 'Configuracion de contrasena en [BLINDAR]' -AuditModule 'common' -AuditFunction 'Enable-BHTargetVmReadOnlyShield' -AuditAction 'Configurar verificador PBKDF2' -AuditStatus 'Cancelled'
             }
 
-            $ownFiles = @(Microsoft.PowerShell.Management\Get-ChildItem -LiteralPath $ProjectRoot -File -Recurse -Force -ErrorAction Stop | Where-Object { $_.Extension -in @('.ps1', '.psd1') -and $_.FullName -notmatch '\\output(\\|$)' })
+            $ownFiles = @(Microsoft.PowerShell.Management\Get-ChildItem -LiteralPath $ProjectRoot -File -Recurse -Force -ErrorAction Stop | Where-Object { $_.Extension -in @('.ps1', '.psd1', '.cs') -and $_.FullName -notmatch '\\output(\\|$)' })
             $lockedCount = 0
             $failedCount = 0
             foreach ($of in $ownFiles) {
@@ -2654,9 +2654,11 @@ function Get-BHOperationEstimatedSeconds {
         '12'      { return 15 }
         '13'      { return 10 }
         '14'      { return 5 }
+        '16'      { return 150 }
+        '17'      { return 30 }
         'RT'      { return 12 }
         'BLINDAR' { return 8 }
-        'AUTO'    { return 155 }
+        'AUTO'    { return 305 }
         default   { return 10 }
     }
 }
@@ -3177,7 +3179,7 @@ function Write-BHRevertScript {
     $removedExcl = @(if ($Script:BHSession.PSObject.Properties.Match('RemovedDefenderExclusions').Count -gt 0) { @($Script:BHSession.RemovedDefenderExclusions) } else { @() })
     foreach ($ex in $removedExcl) {
         if ($null -eq $ex) { continue }
-        $param = switch ([string]$ex.ExclusionType) { 'ExclusionProcess' { 'ExclusionProcess' } 'ExclusionExtension' { 'ExclusionExtension' } default { 'ExclusionPath' } }
+        $param = switch ([string]$ex.ExclusionType) { 'ExclusionProcess' { 'ExclusionProcess' } 'ExclusionExtension' { 'ExclusionExtension' } 'ExclusionIpAddress' { 'ExclusionIpAddress' } default { 'ExclusionPath' } }
         $lines.Add(('# Invoke-BHRevertStep -Name {0} -Action {{ Add-MpPreference -{1} {2} -ErrorAction Stop }}' -f (& $q ('Restaurar exclusion ' + $ex.ExclusionValue)), $param, (& $q $ex.ExclusionValue)))
     }
     if ($removedExcl.Count -gt 0) {
@@ -3441,7 +3443,7 @@ function ConvertTo-BHAnonymizedForensicText {
 
         # 1. Perfil (ruta completa primero), host y usuario.
         # Host y usuario se sustituyen solo como "palabra" completa (no alfanumerico a ambos lados) para no
-        # corromper texto que los contenga como subcadena (ej. usuario 'ana' dentro de 'Banana').
+        # corromper texto que los contenga como subcadena (ej. usuario 'user' dentro de 'superuser').
         $ignoreCase = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
         if ($env:USERPROFILE) {
             $text = [regex]::Replace($text, [regex]::Escape($env:USERPROFILE), 'C:\Users\ANONYMIZED_USER', $ignoreCase)

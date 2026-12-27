@@ -278,6 +278,20 @@ function Invoke-BHEvidenceCorrelation {
             })
         }
 
+        # Antievasion, rootkits, autoborrado y bombas logicas con fecha (borrados, registros vaciados, disparos programados)
+        foreach ($prop in @('ScanEvasionFindings', 'RootkitFindings')) {
+            if ($Script:BHSession.PSObject.Properties.Match($prop).Count -eq 0) { continue }
+            foreach ($lf in @($Script:BHSession.$prop | Where-Object { $null -ne $_ -and [string]$_.Severity -in @('Alta', 'Media') -and -not [string]::IsNullOrWhiteSpace([string]$_.TimestampUtc) })) {
+                $timeline.Add([PSCustomObject]@{
+                    TimestampUtc = [string]$lf.TimestampUtc
+                    Source       = ("{0} ({1})" -f $lf.Category, $lf.Module)
+                    Artifact     = [string]$lf.Target
+                    Description  = ("[{0}] {1}: {2}" -f $lf.Severity, $lf.Technique, $lf.Detail)
+                    EvidenceType = $(if ([string]$lf.Technique -like 'TAREA_DISPARO*' -or [string]$lf.Technique -like 'TAREA_CALENDARIO*') { 'Disparo programado (futuro o diferido)' } else { 'Rastro antiforense o de ocultacion' })
+                })
+            }
+        }
+
         $sortedTimeline = @($timeline | Sort-Object -Property TimestampUtc)
         $Script:BHSession.Correlations   = @($correlations)
         $Script:BHSession.TimelineEvents = $sortedTimeline

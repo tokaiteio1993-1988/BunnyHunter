@@ -24,12 +24,13 @@
     Tamano maximo de copia integra por archivo. Los mayores se guardan como huella parcial (PartialPreservation).
 .PARAMETER NoPreservation
     La opcion [AUTO] no copia evidencias ni crea el ZIP.
-.PARAMETER Update
-    Descarga y aplica la ultima version oficial desde GitHub (tambien admite /update).
-.PARAMETER ForceUpdate
-    Fuerza la reescritura de los archivos aunque coincidan con la version remota.
-.PARAMETER CheckUpdateOnly
-    Comprueba si hay una version mas reciente en GitHub sin modificar archivos en disco.
+.PARAMETER RecoverPath
+    Recupera estos archivos, carpetas o flujos (archivo:flujo) sin abrir el menu y sale. Ver la opcion [17].
+.PARAMETER RecoverDestination
+    Carpeta donde guardar las copias de -RecoverPath (por defecto, la carpeta recovered de la sesion).
+    Para archivos borrados debe estar en otro disco.
+.PARAMETER RecoverIncludeShadowCopies
+    Con -RecoverPath, saca tambien las versiones distintas guardadas en las copias sombra.
 #>
 [CmdletBinding()]
 param(
@@ -71,13 +72,13 @@ param(
     [switch]$NoPreservation,
 
     [Parameter(Mandatory = $false)]
-    [switch]$Update,
+    [string[]]$RecoverPath = @(),
 
     [Parameter(Mandatory = $false)]
-    [switch]$ForceUpdate,
+    [string]$RecoverDestination = '',
 
     [Parameter(Mandatory = $false)]
-    [switch]$CheckUpdateOnly,
+    [switch]$RecoverIncludeShadowCopies,
 
     [Parameter(Mandatory = $false, Position = 0, ValueFromRemainingArguments = $true)]
     [string[]]$CommandArgs = @()
@@ -88,44 +89,12 @@ $ErrorActionPreference = 'Stop'
 
 $Script:BHProjectRoot = $PSScriptRoot
 
-$effectiveUpdate = [bool]$Update
-$effectiveForceUpdate = [bool]$ForceUpdate
-$effectiveCheckUpdateOnly = [bool]$CheckUpdateOnly
-
+# No se admiten argumentos sueltos: cualquier texto que no sea un parametro conocido se rechaza
 foreach ($rawArg in @($CommandArgs)) {
     if ([string]::IsNullOrWhiteSpace($rawArg)) { continue }
-    $normArg = $rawArg.Trim().ToLowerInvariant()
-    switch ($normArg) {
-        '/update'       { $effectiveUpdate = $true }
-        '-update'       { $effectiveUpdate = $true }
-        '--update'      { $effectiveUpdate = $true }
-        'update'        { $effectiveUpdate = $true }
-        '/force'        { $effectiveForceUpdate = $true }
-        '--force'       { $effectiveForceUpdate = $true }
-        '/check-update' { $effectiveCheckUpdateOnly = $true }
-        '--check-update'{ $effectiveCheckUpdateOnly = $true }
-        default {
-            $argErr = ("Argumento no reconocido: '{0}'. Use -Update o /update para actualizar BunnyHunter." -f $rawArg)
-            Write-Host $argErr -ForegroundColor Red
-            throw $argErr
-        }
-    }
-}
-
-if ($effectiveUpdate -or $effectiveCheckUpdateOnly) {
-    $errorsScript = Join-Path -Path $Script:BHProjectRoot -ChildPath 'src\core\Errors.ps1'
-    if (Test-Path -LiteralPath $errorsScript -PathType Leaf) {
-        . $errorsScript
-    }
-    $updaterScript = Join-Path -Path $Script:BHProjectRoot -ChildPath 'src\core\Updater.ps1'
-    if (-not (Test-Path -LiteralPath $updaterScript -PathType Leaf)) {
-        $updErr = ("[BH-1001] Archivo critico del nucleo no encontrado: {0}. Que hacer: Verifique que la carpeta del proyecto este completa y vuelva a descargar el repositorio. (Ver ERRORS.md#bh-1001)" -f $updaterScript)
-        Write-Host $updErr -ForegroundColor Red
-        throw $updErr
-    }
-    . $updaterScript
-    $null = Invoke-BHSelfUpdate -ProjectRoot $Script:BHProjectRoot -Force:$effectiveForceUpdate -CheckOnly:$effectiveCheckUpdateOnly -OfflineGuard:$UseSyntheticData
-    return
+    $argErr = ("Argumento no reconocido: '{0}'. Consulte los parametros con: Get-Help .\BunnyHunter.ps1 -Full" -f $rawArg)
+    Write-Host $argErr -ForegroundColor Red
+    throw $argErr
 }
 
 # 0. Calculo de linea base (Baseline SHA-256 y Authenticode) ANTES de cargar los modulos
@@ -133,7 +102,7 @@ $Script:BHPreloadHashBaseline       = @{}
 $Script:BHPreloadAuthenticodeStatus = @{}
 $Script:BHPreloadTamperAlerts       = New-Object System.Collections.Generic.List[string]
 
-$preloadCandidates = @(Microsoft.PowerShell.Management\Get-ChildItem -Path $Script:BHProjectRoot -Include '*.ps1','*.psd1' -File -Recurse -Force | Where-Object { $_.FullName -notmatch '\\(output|tools|tests)(\\|$)' })
+$preloadCandidates = @(Microsoft.PowerShell.Management\Get-ChildItem -Path $Script:BHProjectRoot -Include '*.ps1','*.psd1','*.cs' -File -Recurse -Force | Where-Object { $_.FullName -notmatch '\\(output|tools|tests)(\\|$)' })
 $preloadSha = [System.Security.Cryptography.SHA256]::Create()
 try {
     foreach ($pf in $preloadCandidates) {
@@ -160,7 +129,8 @@ try {
         try {
             $aSig = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $pf.FullName -ErrorAction Stop
             $Script:BHPreloadAuthenticodeStatus[$pf.FullName] = [string]$aSig.Status
-            if ($aSig.Status -notin @('Valid', 'NotSigned')) {
+            # El codigo fuente C# no admite firma Authenticode (NotSupportedFileFormat): su integridad la da el SHA-256
+            if ($aSig.Status -notin @('Valid', 'NotSigned', 'NotSupportedFileFormat')) {
                 $Script:BHPreloadTamperAlerts.Add(("[BH-1004] Firma Authenticode invalida antes de cargar modulo '{0}': Status={1}" -f $pf.FullName, $aSig.Status))
             }
         }
@@ -188,7 +158,7 @@ $coreFiles = @(
     'src\core\Errors.ps1',
     'src\core\Common.ps1',
     'src\core\Deobfuscation.ps1',
-    'src\core\Updater.ps1',
+    'src\core\Native.ps1',
     'src\core\Main.ps1'
 )
 
@@ -217,6 +187,9 @@ $moduleFiles = @(
     'src\modules\Registry.ps1',
     'src\modules\Events.ps1',
     'src\modules\Files.ps1',
+    'src\modules\Evasion.ps1',
+    'src\modules\Rootkit.ps1',
+    'src\modules\Recovery.ps1',
     'src\modules\Evidence.ps1',
     'src\modules\Archive.ps1',
     'src\modules\Correlation.ps1',
@@ -241,6 +214,27 @@ foreach ($relMod in $moduleFiles) {
 
 # 3. Inicio controlado (nunca ejecuta modulos de investigacion ni remediacion al arrancar)
 try {
+    if (@($RecoverPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }).Count -gt 0) {
+        # Recuperacion directa sin menu (opcion [17] por linea de comandos)
+        $null = Initialize-BunnyHunterSession `
+            -ProjectRoot $Script:BHProjectRoot `
+            -UseSyntheticData:$UseSyntheticData `
+            -SyntheticDataPath $SyntheticDataPath `
+            -ExpectedScriptSha256 $ExpectedScriptSha256 `
+            -ReferenceHashFilePath $ReferenceHashFilePath `
+            -VaultPassword $VaultPassword `
+            -CaseProfile $CaseProfile `
+            -NoPreservation
+        if (-not [string]::IsNullOrWhiteSpace($RecoverDestination)) {
+            $null = New-Item -Path $RecoverDestination -ItemType Directory -Force
+        }
+        foreach ($rp in @($RecoverPath | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+            $null = Invoke-BHFileRecovery -Path $rp -DestinationRoot $RecoverDestination -Recurse -IncludeShadowCopies:$RecoverIncludeShadowCopies
+        }
+        Export-BHRecoverySummary
+        Complete-BHAuditSession
+        return
+    }
     if ($NoInteractiveMenu) {
         $null = Initialize-BunnyHunterSession `
             -ProjectRoot $Script:BHProjectRoot `

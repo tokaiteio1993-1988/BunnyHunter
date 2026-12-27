@@ -119,6 +119,8 @@ function Get-BHSuspiciousDefenderExclusions {
     $result = New-Object System.Collections.Generic.List[PSObject]
     foreach ($ex in @($Script:BHSession.DefenderExclusions)) {
         if ($null -eq $ex -or [string]::IsNullOrWhiteSpace([string]$ex.ExclusionValue)) { continue }
+        # Las que solo estan en el Registro no se quitan con Remove-MpPreference: se daria por hecho un cambio que no ocurre
+        if ($ex.PSObject.Properties.Match('Source').Count -gt 0 -and [string]$ex.Source -like 'Registro: *') { continue }
         $val = [string]$ex.ExclusionValue
         $inScripts = (-not [string]::IsNullOrWhiteSpace($scriptDirectives)) -and ($scriptDirectives.IndexOf($val, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
         $inWritable = ($ex.ExclusionType -eq 'ExclusionPath' -or $ex.ExclusionType -eq 'ExclusionProcess') -and ($val -match $Script:BHUserWritablePathRegex)

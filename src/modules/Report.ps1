@@ -172,6 +172,9 @@ function New-BHHtmlReport {
         $conns          = @($Script:BHSession.NetworkConnections)
         $dns            = @($Script:BHSession.DnsCacheEntries)
         $packetTools    = @($Script:BHSession.PacketToolFindings)
+        $evasionFind    = if ($Script:BHSession.PSObject.Properties.Match('ScanEvasionFindings').Count -gt 0) { @($Script:BHSession.ScanEvasionFindings | Where-Object { $null -ne $_ }) } else { @() }
+        $rootkitFind    = if ($Script:BHSession.PSObject.Properties.Match('RootkitFindings').Count -gt 0) { @($Script:BHSession.RootkitFindings | Where-Object { $null -ne $_ }) } else { @() }
+        $recoveredRep   = if ($Script:BHSession.PSObject.Properties.Match('RecoveredFiles').Count -gt 0) { @($Script:BHSession.RecoveredFiles | Where-Object { $null -ne $_ }) } else { @() }
         $fwProfiles     = @($Script:BHSession.FirewallProfiles)
         $fwRules        = @($Script:BHSession.FirewallRules)
         $defStatus      = $Script:BHSession.DefenderStatus
@@ -364,6 +367,17 @@ $techCss
         if ($missingPersRep.Count -gt 0) {
             $execSummaryItems.Add(("Entradas de persistencia cuyo binario no existe en la ruta indicada: {0}." -f $missingPersRep.Count))
         }
+        $evHigh = @($evasionFind | Where-Object { [string]$_.Severity -eq 'Alta' })
+        if ($evasionFind.Count -gt 0) {
+            $execSummaryItems.Add(("Tecnicas de evasion del escaneo: <strong>{0}</strong> hallazgo(s), {1} de gravedad Alta (ver 13.3)." -f $evasionFind.Count, $evHigh.Count))
+        }
+        $rkHigh = @($rootkitFind | Where-Object { [string]$_.Severity -eq 'Alta' })
+        if ($rootkitFind.Count -gt 0) {
+            $execSummaryItems.Add(("Rootkits, autoborrado y bombas logicas: <strong>{0}</strong> hallazgo(s), {1} de gravedad Alta: {2} (ver 13.4)." -f $rootkitFind.Count, $rkHigh.Count, (ConvertTo-BHHtmlEncoded -Value ((@($rkHigh | ForEach-Object { $_.Technique } | Select-Object -Unique)) -join ', '))))
+        }
+        if ($recoveredRep.Count -gt 0) {
+            $execSummaryItems.Add(("Archivos recuperados por ruta en esta sesion: {0} (ver 13.5)." -f $recoveredRep.Count))
+        }
         if ($iocMatchesRep.Count -gt 0) {
             $execSummaryItems.Add(("Coincidencias con IOCs externos del analista: {0}." -f $iocMatchesRep.Count))
         }
@@ -463,9 +477,12 @@ $techCss
         )
 
         # SECCION 13: CAMBIOS DE CONFIGURACION
-        $null = $html.AppendFormat("<section id='sec-13'><h2>[13] Cambios de Configuracion en el Registro y Eventos Relacionados</h2><h3>13.1 Hallazgos en el Registro (Politicas de Defender, AppCompat, USBSTOR, IOCs)</h3>{0}<h3>13.2 Eventos de Sistema, Seguridad y Servicios/Controladores</h3>{1}</section>`r`n",
+        $null = $html.AppendFormat("<section id='sec-13'><h2>[13] Configuracion, Eventos, Antievasion, Rootkits y Bombas Logicas</h2><h3>13.1 Hallazgos en el Registro (Politicas de Defender, AppCompat, USBSTOR, IOCs)</h3>{0}<h3>13.2 Eventos de Sistema, Seguridad y Servicios/Controladores</h3>{1}<h3>13.3 Antievasion del Escaneo</h3><div class='alert-info'>Nombres, flujos alternativos (ADS), disfraces de tipo, carpetas inaccesibles y configuracion que ciega al antivirus o a los registros. Los caracteres invisibles se muestran como &lt;U+XXXX&gt;. Un hallazgo marcado NO VERIFICADO es un punto ciego: no se pudo revisar su contenido.</div>{2}<h3>13.4 Rootkits, Autoborrado y Bombas Logicas</h3><div class='alert-info'>Vista cruzada: lo que una forma de mirar el sistema muestra y otra oculta. Incluye procesos y controladores sin archivo en disco, tareas escondidas (Tarrask), valores del Registro con caracter nulo, archivos que la MFT tiene y Windows niega, programas ejecutados que ya no existen, registros de eventos vaciados y cargas programadas para una fecha o evento.</div>{3}<h3>13.5 Archivos Recuperados por Ruta</h3><div class='alert-info'>Cada carpeta de recuperacion contiene recuperacion.json con los metodos probados, los SHA-256 y las marcas de tiempo de la API y de la MFT. Las copias de ejecutables y scripts llevan la extension .bhbloqueado.</div>{4}</section>`r`n",
             (ConvertTo-BHHtmlTable -Items $regFindings -Properties @('Category','KeyPath','ValueName','ValueData','AnalyticalNote')),
-            (ConvertTo-BHHtmlTable -Items $evts -FullDataFile 'acquisition/15_EventLogs.csv' -Properties @('TimeCreatedUtc','LogChannel','EventId','LevelDisplay','ProviderName','MessageSummary'))
+            (ConvertTo-BHHtmlTable -Items $evts -FullDataFile 'acquisition/15_EventLogs.csv' -Properties @('TimeCreatedUtc','LogChannel','EventId','LevelDisplay','ProviderName','MessageSummary')),
+            (ConvertTo-BHHtmlTable -Items $evasionFind -FullDataFile 'acquisition/20_ScanEvasion.csv' -Properties @('Severity','Category','Technique','Mitre','Target','Detail','Verification') -EmptyMessage 'Sin hallazgos de evasion en las zonas revisadas (vea 5.1: una zona no revisada no equivale a limpia).'),
+            (ConvertTo-BHHtmlTable -Items $rootkitFind -FullDataFile 'acquisition/21_RootkitLogicBomb.csv' -Properties @('Severity','Category','Technique','Mitre','Target','Detail','TimestampUtc','Evidence') -EmptyMessage 'Sin discrepancias entre vistas ni rastros de autoborrado o bombas logicas (vea 5.1 para lo que necesitaba Administrador).'),
+            (ConvertTo-BHHtmlTable -Items $recoveredRep -Properties @('OriginalPath','Status','PrimaryMethod','Sha256','Bytes','Copies','OutputFolder','Notes') -EmptyMessage 'No se recupero ningun archivo en esta sesion (opcion [17]).')
         )
 
         # SECCION 14: INFORMACION DE DEFENDER

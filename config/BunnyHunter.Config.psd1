@@ -1,7 +1,7 @@
 @{
     ToolName        = 'BunnyHunter'
     ProjectAlias    = 'DFIR Toolkit'
-    Version         = '1.0.0'
+    Version         = '1.1.0'
     PowerShellMin   = '5.1'
 
     # Restricciones estrictas de seguridad por defecto

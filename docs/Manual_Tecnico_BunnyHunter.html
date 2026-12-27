@@ -42,6 +42,8 @@
   <li><a href="#motor">Motor de desofuscación</a></li>
   <li><a href="#comportamientos">Comportamientos y señales</a></li>
   <li><a href="#fuentes">Fuentes que se desofuscan</a></li>
+  <li><a href="#antievasion">Antievasión, rootkits y bombas lógicas</a></li>
+  <li><a href="#recuperacion">Recuperación de archivos</a></li>
   <li><a href="#preservacion">Preservación</a></li>
   <li><a href="#privacidad">Privacidad del informe</a></li>
   <li><a href="#observaciones">Observaciones y anexos</a></li>
@@ -64,8 +66,7 @@
 <tr><td><code>-CaseProfile</code></td><td>Perfil de caso. Por defecto, <code>Default</code>. También se cambia en el menú con <code>PERFIL</code>.</td></tr>
 <tr><td><code>-MaxPreservationSizeMB</code></td><td>Tamaño máximo de copia íntegra por archivo. Si no se indica, vale lo configurado (50 MB).</td></tr>
 <tr><td><code>-NoPreservation</code></td><td><code>AUTO</code> no copia evidencias ni crea el ZIP. La opción 7 sigue disponible a mano.</td></tr>
-<tr><td><code>-Update</code>, <code>/update</code></td><td>Descarga y aplica la última versión oficial desde <code>https://github.com/tokaiteio1993-1988/BunnyHunter</code> validando los SHA-256 de <code>docs\file_manifest.sha256</code> y conservando <code>output\</code>.</td></tr>
-<tr><td><code>-CheckUpdateOnly</code>, <code>-ForceUpdate</code></td><td>Comprueba actualizaciones sin modificar archivos o fuerza la reescritura de los ficheros del programa.</td></tr>
+<tr><td><code>-RecoverPath</code>, <code>-RecoverDestination</code>, <code>-RecoverIncludeShadowCopies</code></td><td>Recupera archivos, carpetas o flujos sin abrir el menú (ver <a href="#recuperacion">Recuperación</a>).</td></tr>
 <tr><td><code>-ExternalIocFilePath</code></td><td>Indicadores propios en un <code>.psd1</code>.</td></tr>
 <tr><td><code>-AllowResponseActions</code></td><td>Habilita las opciones 11 y 12.</td></tr>
 <tr><td><code>-VaultPassword</code></td><td>Contraseña de la copia cifrada, como <code>SecureString</code>.</td></tr>
@@ -123,6 +124,10 @@
 <tr><td><code>SIG_SCRIPT_AV_TAMPERING</code></td><td>Scripts contra Defender, el cortafuegos o los registros</td><td>Stealth, Armored, Troyano</td></tr>
 <tr><td><code>SIG_EMBEDDED_PE</code>, <code>SIG_INFLATED_BINARY</code></td><td>Ejecutable dentro de un script, o binario relleno de basura</td><td>Dropper, Loader, Armored</td></tr>
 <tr><td><code>SIG_UNRESOLVED_OBFUSCATION</code></td><td>Código que no se ha podido abrir</td><td>Obfuscated, Armored, Encrypted</td></tr>
+<tr><td><code>SIG_SCRIPT_LOGIC_BOMB</code></td><td>Condición de fecha u hora, tarea de un solo disparo o temporizador WMI en el texto</td><td>Logic Bomb</td></tr>
+<tr><td><code>SIG_SCRIPT_ANTI_ANALYSIS</code></td><td>Busca depuradores, máquinas virtuales o herramientas de análisis</td><td>Armored</td></tr>
+<tr><td><code>SIG_SCRIPT_ANTI_FORENSICS</code></td><td>Borra registros, el diario USN o Prefetch, o cambia fechas</td><td>Armored, Wiper</td></tr>
+<tr><td><code>SIG_SCRIPT_ADS_HIDING</code></td><td>Escribe o lanza datos desde un flujo alternativo</td><td>Stealth</td></tr>
 </table></div>
 <p>Los comportamientos habituales en administración solo cuentan si el script está ofuscado o acumula varios.</p>
 
@@ -134,6 +139,45 @@
   <li>Suscripciones WMI permanentes.</li>
 </ul>
 <p>El texto completo de cada resultado se guarda en <code>acquisition/deobfuscated/</code>. El informe muestra los primeros 4000 caracteres.</p>
+
+<h2 id="antievasion">Antievasión, rootkits y bombas lógicas</h2>
+<p>Opción <code>16</code> del menú y paso de <code>AUTO</code>. Módulos <code>src\modules\Evasion.ps1</code> y <code>src\modules\Rootkit.ps1</code>; reglas en <code>config\EvasionSignatures.psd1</code>. Las comprobaciones de bajo nivel usan <code>src\native\BunnyHunterNative.cs</code>, código C# de solo lectura que se compila en memoria solo si su SHA-256 coincide con la línea base calculada al arrancar.</p>
+<h3>Evasión del escaneo</h3>
+<p>Recorre las zonas donde suele esconderse el malware (perfiles de usuario, <code>ProgramData</code>, <code>Public</code>, temporales, Papelera, tareas, <code>Fonts</code>, raíz del disco) con el prefijo <code>\\?\</code>, que no normaliza nombres, y sin seguir uniones ni enlaces. Busca:</p>
+<ul>
+  <li>Nombres reservados (<code>CON</code>, <code>NUL</code>...), con punto o espacio final, con caracteres invisibles, de control bidireccional (RTLO) u homoglifos, con comodines, de doble extensión y rutas de más de 260 caracteres.</li>
+  <li>Entradas que solo se diferencian en mayúsculas (carpetas que distinguen mayúsculas).</li>
+  <li>Flujos alternativos (ADS) con ejecutables, scripts o datos voluminosos, también pegados a carpetas.</li>
+  <li>Ejecutables o scripts con otra extensión, ocultos de sistema, en la Papelera o con fechas imposibles, y nombres de componentes de Windows fuera de su carpeta o que los imitan.</li>
+  <li>Carpetas que ni un administrador puede abrir: se informan como punto ciego y su contenido queda «NO VERIFICADO».</li>
+  <li>Configuración que ciega: directivas y opciones de Defender, acciones que permiten amenazas, AMSI sin proveedor o desactivado para Windows Script Host, sesiones ETW y canales de eventos apagados, herramientas de análisis bloqueadas con IFEO o <code>DisallowRun</code>, y dominios de seguridad desviados en <code>hosts</code>. Si hay otro antivirus registrado, lo relativo a Defender baja a gravedad Baja.</li>
+</ul>
+<h3>Rootkits y autoborrado</h3>
+<p>Un rootkit se delata cuando dos formas de mirar lo mismo no coinciden:</p>
+<div class="scroll"><table>
+<tr><th>Vista cruzada</th><th>Qué compara</th></tr>
+<tr><td>Procesos</td><td>Apertura directa de cada PID posible frente a la lista de Windows y a WMI, con una segunda comprobación para descartar procesos que nacen o mueren entre medias.</td></tr>
+<tr><td>Controladores</td><td>Módulos cargados en el núcleo frente a los registrados como servicio, su firma y si su archivo existe (Administrador).</td></tr>
+<tr><td>Tareas</td><td>Registro (<code>TaskCache\Tree</code>) frente al Programador de tareas: tareas sin descriptor de seguridad (Tarrask), invisibles, con <code>Index</code> 0 o sin su XML.</td></tr>
+<tr><td>Registro</td><td>Nombres de valores o claves con carácter nulo, invisibles para regedit.</td></tr>
+<tr><td>Archivos</td><td>Hijos de carpetas clave según la MFT leída en bruto frente a lo que devuelve Windows (Administrador; <code>RawNtfsCrossView</code>).</td></tr>
+</table></div>
+<p>Autoborrado: procesos en marcha cuyo ejecutable ya no existe, programas ejecutados según BAM o el Asistente de compatibilidad que ya no están, borrados programados para el próximo reinicio, ejecutables borrados según el diario USN (de gravedad Alta si además constan en Prefetch o BAM), registros de eventos vaciados (1102, 104) y diario USN recreado hace poco.</p>
+<h3>Bombas lógicas</h3>
+<p>Tareas con un único disparo más allá de 24 horas, de calendario futuro o que esperan a un evento y lanzan scripts, binarios de Windows o acciones destructivas; tareas que se borran solas al caducar; y suscripciones WMI cuyo filtro depende de la fecha o la hora.</p>
+<p>Los hallazgos de gravedad Alta o Media activan <code>SIG_SCAN_EVASION</code>, <code>SIG_ANTI_ANALYSIS</code>, <code>SIG_ROOTKIT_HIDING</code>, <code>SIG_SELF_DELETE_TRACES</code>, <code>SIG_ANTI_FORENSICS</code> y <code>SIG_LOGIC_BOMB</code> (peso 3 si alguno es Alta). Van a la sección 13 del informe, a <code>acquisition/20_ScanEvasion.csv</code> y <code>21_RootkitLogicBomb.csv</code>, y a la cronología si tienen fecha. Sin Administrador, lo que no se puede leer queda en la cobertura incompleta.</p>
+
+<h2 id="recuperacion">Recuperación de archivos</h2>
+<p>Opción <code>17</code> o <code>-RecoverPath</code>. Recibe una ruta de archivo, de carpeta o de flujo (<code>archivo:flujo</code>) y saca una copia verificada sin modificar el origen. Prueba en este orden:</p>
+<ol>
+  <li><strong>API:</strong> lectura compartida; funciona aunque otro programa tenga el archivo abierto.</li>
+  <li><strong>BACKUP:</strong> lectura con <code>SeBackupPrivilege</code>, que salta los permisos (Administrador).</li>
+  <li><strong>MFT:</strong> lectura del volumen NTFS en bruto. Salta bloqueos exclusivos y a un rootkit que esconda el archivo, y llega a archivos borrados cuyo registro MFT no se ha reutilizado. Descomprime la compresión NTFS (LZNT1); los archivos cifrados con EFS se guardan cifrados y los comprimidos por WOF se marcan.</li>
+  <li><strong>SOMBRA:</strong> versiones de las copias sombra existentes; con <code>-RecoverIncludeShadowCopies</code>, todas las que sean distintas.</li>
+  <li><strong>PAPELERA:</strong> el archivo con esa ruta original en la Papelera.</li>
+</ol>
+<p>Si la API funciona y hay Administrador, se compara su SHA-256 con la lectura MFT (archivos de hasta 4 GB). Si no coinciden, se guardan las dos copias y la recuperación queda «NO VERIFICADO». Cada recuperación deja <code>recuperacion.json</code> (intentos, hashes, fechas de la API y de la MFT, flujos alternativos y avisos) y <code>recuperacion.sha256.txt</code>. Las copias quedan de solo lectura, y las de ejecutables y scripts llevan la extensión <code>.bhbloqueado</code>.</p>
+<div class="note"><p><strong>Archivos borrados:</strong> el destino debe estar en otro disco. Si está en el mismo volumen, BunnyHunter no escribe (<code>BH-2109</code>), porque podría sobrescribir los datos que se quieren recuperar. En un borrado, los clústeres ya reasignados a otro archivo se cuentan en las notas.</p></div>
 
 <h2 id="preservacion">Preservación</h2>
 <ul>
@@ -156,7 +200,7 @@
 <p>Caben 10 MB por archivo y 30 MB en total. De los mayores, los ejecutables y los scripts solo se anotan nombre, tamaño y SHA-256.</p>
 
 <h2 id="errores">Códigos de error</h2>
-<p>Los mensajes de error están centralizados en <code>config\ErrorCatalog.psd1</code> y gestionados por <code>src\core\Errors.ps1</code>. Cada incidente muestra un código <code>BH-XXXX</code>, una explicación en español y la acción recomendada, mientras el detalle técnico saneado se registra en <code>audit\audit_log.txt</code> y en la cobertura incompleta (sección 5.1). La referencia completa de todos los códigos (<code>BH-1001</code> a <code>BH-1919</code>) está en <code>ERRORS.md</code>.</p>
+<p>Los mensajes de error están centralizados en <code>config\ErrorCatalog.psd1</code> y gestionados por <code>src\core\Errors.ps1</code>. Cada incidente muestra un código <code>BH-XXXX</code>, una explicación en español y la acción recomendada, mientras el detalle técnico saneado se registra en <code>audit\audit_log.txt</code> y en la cobertura incompleta (sección 5.1). La referencia completa de todos los códigos (<code>BH-1001</code> a <code>BH-2111</code>) está en <code>ERRORS.md</code>.</p>
 
 <h2 id="tests">Tests e integridad</h2>
 <pre><code>powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tests\Invoke-BunnyHunterTests.ps1
@@ -169,7 +213,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\tools\Write-HashManife
   <li>Los binarios compilados no se descompilan. Se miran firma, cabeceras, entropía, relleno y fechas.</li>
   <li>No se extraen las macros de Office ni se abren ZIP, ISO o instaladores por dentro: se registran y preservan.</li>
   <li>No se revisan el secuestro de COM, las extensiones del navegador ni el interior de WSL o de máquinas virtuales.</li>
-  <li>Un rootkit de kernel puede mentir a la herramienta, porque esta pregunta a Windows.</li>
+  <li>Un rootkit de kernel aún puede mentir a la herramienta. Las vistas cruzadas y la lectura de la MFT en bruto detectan muchos casos, pero un código que controle el núcleo puede falsear también esas lecturas. Ante la sospecha, analice el disco desde otro equipo.</li>
+  <li>La recuperación de borrados depende de que el registro MFT y los clústeres no se hayan reutilizado; no hace tallado (<em>carving</em>) del espacio libre. No lee volúmenes ReFS, FAT ni exFAT en bruto (en esos casos solo copia por la API).</li>
 </ul>
 </main>
 </body>
