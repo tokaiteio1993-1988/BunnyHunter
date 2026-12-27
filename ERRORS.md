@@ -10,7 +10,7 @@ Cuando algo falla o queda incompleto, BunnyHunter muestra un código con el form
 El detalle técnico completo (tipo de excepción de .NET/Windows, ruta afectada y marca temporal UTC) se guarda saneado en `output\Session_<fecha>_<id>\audit\audit_log.txt` (también en CSV y JSONL) y, cuando afecta a la visibilidad del equipo, en la sección **5.1 Cobertura de adquisición** del informe HTML.
 
 > [!NOTE]
-> El catálogo en tiempo de ejecución vive en [`config/ErrorCatalog.psd1`](config/ErrorCatalog.psd1) y el motor que clasifica excepciones en [`src/core/Errors.ps1`](src/core/Errors.ps1). Si abres una incidencia en GitHub usando [la plantilla de errores](.github/ISSUE_TEMPLATE/error.md), incluye el código `BH-XXXX` y **retira siempre rutas personales, nombres de usuario, direcciones IP y muestras de malware** (consulta [PRIVACY.md](PRIVACY.md)).
+> El catálogo en tiempo de ejecución vive en [`config/ErrorCatalog.psd1`](config/ErrorCatalog.psd1) y el motor que clasifica excepciones en [`src/core/Errors.ps1`](src/core/Errors.ps1). Si abres una incidencia en GitHub, incluye el código `BH-XXXX` y **retira siempre rutas personales, nombres de usuario, direcciones IP y muestras de malware** (consulta [PRIVACY.md](PRIVACY.md)).
 
 ## Índice por bloque
 
